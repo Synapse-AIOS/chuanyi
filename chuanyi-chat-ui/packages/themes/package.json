@@ -1,0 +1,9 @@
+{
+  "name": "@chuanyi/chat-ui-themes",
+  "version": "0.1.0",
+  "description": "ChuanYi Chat UI - 主题包",
+  "files": ["dist"],
+  "scripts": {
+    "build": "echo 'TODO Sprint 2.2 主题构建'"
+  }
+}

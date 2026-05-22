@@ -1,0 +1,75 @@
+{% extends "_layout.html" %}
+{% block title %}LittleMart · 商品管理{% endblock %}
+{% block heading %}商品管理{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form class="filter-bar" method="get">
+    <input type="text" name="keyword" placeholder="搜索商品名/SKU" value="{{ keyword or '' }}" />
+    <select name="category">
+      <option value="">所有分类</option>
+      {% for c in categories %}
+      <option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">查询</button>
+    <span style="margin-left: auto; color: #888; font-size: 12px;">共 {{ total }} 件</span>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 60px;">ID</th>
+        <th>SKU</th>
+        <th>商品</th>
+        <th>分类</th>
+        <th>价格</th>
+        <th>库存</th>
+        <th>创建时间</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in products %}
+      <tr>
+        <td>{{ p.id }}</td>
+        <td><code style="font-size: 11px;">{{ p.sku }}</code></td>
+        <td>{{ p.name }}</td>
+        <td>{{ p.category }}</td>
+        <td>{{ p.price_cents | yuan }}</td>
+        <td>
+          <span style="color: {% if p.stock < 10 %}#dc2626{% elif p.stock < 30 %}#d97706{% else %}#059669{% endif %};">
+            {{ p.stock }}
+          </span>
+        </td>
+        <td>{{ p.created_at | dt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if max_page > 1 %}
+  <div class="pagination">
+    {% set base = "/console/products" %}
+    {# v0.4.1：分页 URL 必须保留所有过滤参数（之前漏了 low_stock/threshold/ai，点页 2 就回到全量） #}
+    {% set qs_parts = [] %}
+    {% if category %}{% set _ = qs_parts.append("category=" + category) %}{% endif %}
+    {% if keyword %}{% set _ = qs_parts.append("keyword=" + keyword) %}{% endif %}
+    {% if low_stock == 1 %}{% set _ = qs_parts.append("low_stock=1") %}{% endif %}
+    {% if low_stock == 1 and threshold %}{% set _ = qs_parts.append("threshold=" + threshold|string) %}{% endif %}
+    {% if ai_mode %}{% set _ = qs_parts.append("ai=1") %}{% endif %}
+    {% set qs_prefix = ("?" + "&".join(qs_parts) + "&") if qs_parts else "?" %}
+    {% if page > 1 %}<a href="{{ base }}{{ qs_prefix }}page={{ page - 1 }}">‹ 上一页</a>{% endif %}
+    {% for p in range(1, max_page + 1) %}
+      {% if p == page %}
+        <a class="current">{{ p }}</a>
+      {% elif p <= 3 or p > max_page - 3 or (p >= page - 1 and p <= page + 1) %}
+        <a href="{{ base }}{{ qs_prefix }}page={{ p }}">{{ p }}</a>
+      {% elif p == 4 and page > 5 %}
+        <span style="padding: 4px;">...</span>
+      {% endif %}
+    {% endfor %}
+    {% if page < max_page %}<a href="{{ base }}{{ qs_prefix }}page={{ page + 1 }}">下一页 ›</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

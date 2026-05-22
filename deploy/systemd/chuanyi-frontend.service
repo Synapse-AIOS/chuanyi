@@ -1,0 +1,50 @@
+# /etc/systemd/system/chuanyi-frontend.service
+#
+# ChuanYi 前端（Console）systemd 服务 —— 生产 serve 模式。
+#
+# 注：生产环境正式部署建议把 chuanyi-console/dist/ 挪到 nginx 后端反代，
+# 比 vite preview 性能好得多。本 service 适合内网/测试环境。
+#
+# 推荐：bash scripts/linux-install.sh --build 会先 build 前端 dist/，
+# 安装末尾会问是否注册 systemd，选是即自动 cp + enable + start。
+#
+# 手动安装：
+#   1. 先在项目目录跑：bash scripts/linux-build.sh （生成 chuanyi-console/dist/）
+#   2. sudo cp deploy/systemd/chuanyi-frontend.service /etc/systemd/system/
+#   3. sudo systemctl daemon-reload
+#   4. sudo systemctl enable chuanyi-frontend
+#   5. sudo systemctl start chuanyi-frontend
+
+[Unit]
+Description=ChuanYi Frontend Console (vite preview serving dist/)
+Documentation=https://github.com/Synapse-AIOS/chuanyi
+After=chuanyi-backend.service
+Wants=chuanyi-backend.service
+
+[Service]
+Type=simple
+User=chuanyi
+Group=chuanyi
+WorkingDirectory=/opt/chuanyi/chuanyi-console
+Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+Environment="CHUANYI_FE_PORT=5174"
+
+# 用 pnpm preview 起 5174 端口 serve dist/
+ExecStart=/usr/bin/env pnpm preview --port 5174 --host 0.0.0.0
+
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=10
+
+StandardOutput=journal
+StandardError=journal
+
+# 加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadOnlyPaths=/opt/chuanyi/chuanyi-console
+
+[Install]
+WantedBy=multi-user.target

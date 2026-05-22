@@ -1,0 +1,1682 @@
+<!doctype html>
+<html lang="zh-CN" data-ai-mode="{{ 'true' if ai_mode else 'false' }}">
+<head>
+  <meta charset="utf-8" />
+  <title>{% block title %}LittleMart{% endblock %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Chart.js for AI 助手 render.chart actions（按需加载，无 chart 时不阻塞） -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f7f8fa; color: #222; }
+    a { color: #2563eb; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .lm-layout { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+    .lm-sider {
+      background: #1f2937; color: #e5e7eb; padding: 20px 0;
+      position: sticky; top: 0; height: 100vh;
+    }
+    .lm-brand { padding: 0 20px 20px; font-size: 20px; font-weight: bold; color: #fff; }
+    .lm-nav { padding: 0 8px; }
+    .lm-nav a {
+      display: block; padding: 10px 14px; color: #cbd5e1; border-radius: 6px;
+      margin: 2px 0; font-size: 14px; transition: background 0.15s;
+    }
+    .lm-nav a:hover { background: #374151; color: #fff; text-decoration: none; }
+    .lm-nav a.active { background: #2563eb; color: #fff; }
+    .lm-nav .lm-section {
+      font-size: 11px; color: #6b7280; text-transform: uppercase;
+      padding: 14px 14px 6px; letter-spacing: 0.06em;
+    }
+    .lm-ai-tag {
+      background: #f59e0b; color: #1f2937; padding: 1px 6px; border-radius: 3px;
+      font-size: 10px; margin-left: 4px; font-weight: bold;
+    }
+
+    .lm-main { padding: 24px 32px; min-width: 0; }
+    .lm-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    .lm-header h1 { margin: 0; font-size: 22px; }
+    .lm-mode-tag {
+      display: inline-block; padding: 4px 10px; border-radius: 14px;
+      font-size: 12px; font-weight: 600;
+    }
+    .lm-mode-tag.normal { background: #e5e7eb; color: #374151; }
+    .lm-mode-tag.ai { background: #fef3c7; color: #92400e; }
+
+    .card { background: #fff; padding: 16px 20px; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); margin-bottom: 16px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #f0f1f3; }
+    th { background: #f9fafb; font-weight: 600; color: #555; }
+    tr:hover td { background: #fafbfc; }
+
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 11px; }
+    .tag-pending { background: #fff7ed; color: #9a3412; }
+    .tag-paid { background: #ecfeff; color: #155e75; }
+    .tag-shipped { background: #f0f9ff; color: #075985; }
+    .tag-delivered { background: #ecfdf5; color: #065f46; }
+    .tag-refunded { background: #fef2f2; color: #991b1b; }
+    .tag-cancelled { background: #f3f4f6; color: #4b5563; }
+    .tag-vip { background: #fef3c7; color: #92400e; }
+    .tag-gold { background: #fefce8; color: #854d0e; }
+    .tag-silver { background: #f3f4f6; color: #374151; }
+    .tag-normal { background: #f3f4f6; color: #6b7280; }
+
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; font-size: 13px; }
+    .filter-bar input, .filter-bar select {
+      padding: 6px 10px; border: 1px solid #e5e7eb; border-radius: 4px; font-size: 13px;
+    }
+    .filter-bar button {
+      padding: 6px 14px; background: #2563eb; color: #fff; border: 0; border-radius: 4px;
+      cursor: pointer; font-size: 13px;
+    }
+
+    .pagination { display: flex; gap: 4px; padding: 12px 0; align-items: center; font-size: 13px; }
+    .pagination a {
+      padding: 4px 8px; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; min-width: 32px; text-align: center;
+    }
+    .pagination a.current { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .kpi { background: #fff; padding: 18px; border-radius: 8px; }
+    .kpi-label { font-size: 12px; color: #6b7280; }
+    .kpi-value { font-size: 26px; font-weight: 700; margin-top: 4px; }
+    .kpi-trend { font-size: 12px; margin-top: 4px; }
+    .kpi-trend.up { color: #059669; }
+    .kpi-trend.down { color: #dc2626; }
+
+    /* ============================================================ */
+    /* AI 助手 v0.4 —— 多会话 + 持久化 + 放大模式                  */
+    /* ============================================================ */
+
+    /* 触发按钮 */
+    #lm-ai-trigger {
+      position: fixed; right: 24px; bottom: 24px; z-index: 1000;
+      width: 60px; height: 60px; border-radius: 50%;
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff; border: 0; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35);
+      font-size: 26px; transition: transform 0.15s, box-shadow 0.15s;
+    }
+    #lm-ai-trigger:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(37, 99, 235, 0.45); }
+    #lm-ai-trigger .lm-badge {
+      position: absolute; top: -2px; right: -2px;
+      min-width: 18px; height: 18px; padding: 0 5px;
+      background: #ef4444; color: #fff; border-radius: 9px;
+      font-size: 11px; line-height: 18px; text-align: center;
+      border: 2px solid #fff; font-weight: 600;
+    }
+    html[data-ai-mode="false"] #lm-ai-trigger,
+    html[data-ai-mode="false"] #lm-ai-panel,
+    html[data-ai-mode="false"] #lm-ai-mask { display: none !important; }
+
+    /* 遮罩（仅放大模式） */
+    #lm-ai-mask {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      z-index: 1000; display: none; backdrop-filter: blur(2px);
+    }
+    #lm-ai-panel.max ~ #lm-ai-mask { display: block; }
+
+    /* 主面板 */
+    #lm-ai-panel {
+      position: fixed; z-index: 1001; background: #fff;
+      border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+      display: none; overflow: hidden;
+      flex-direction: column;
+    }
+    #lm-ai-panel.open { display: flex; }
+    /* mini 模式（默认）—— 右下浮窗 */
+    #lm-ai-panel.mini { right: 24px; bottom: 96px; width: 480px; height: 680px; max-height: calc(100vh - 120px); }
+    /* max 模式 —— 居中大窗 */
+    #lm-ai-panel.max { left: 50%; top: 50%; transform: translate(-50%, -50%);
+                       width: min(1200px, 95vw); height: 85vh; }
+
+    /* 头部 */
+    #lm-ai-header {
+      display: flex; align-items: center;
+      padding: 14px 16px;
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff; flex-shrink: 0;
+    }
+    #lm-ai-header .lm-avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center;
+      margin-right: 10px; font-size: 18px;
+    }
+    #lm-ai-header .lm-title { font-weight: 600; font-size: 15px; line-height: 1.2; }
+    #lm-ai-header .lm-title small { display: block; opacity: 0.85; font-size: 11px; font-weight: normal; margin-top: 2px; }
+    #lm-ai-header .lm-actions { margin-left: auto; display: flex; gap: 4px; }
+    #lm-ai-header .lm-btn {
+      width: 30px; height: 30px; border-radius: 6px; background: transparent;
+      color: #fff; border: 0; cursor: pointer; font-size: 14px; opacity: 0.85;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    #lm-ai-header .lm-btn:hover { background: rgba(255,255,255,0.18); opacity: 1; }
+
+    /* 主体（max 模式时左侧出现 sidebar） */
+    #lm-ai-body { flex: 1; display: flex; min-height: 0; }
+
+    /* 会话列表 sidebar（仅 max 显示） */
+    #lm-ai-sidebar {
+      width: 260px; flex-shrink: 0; border-right: 1px solid #e5e7eb;
+      background: #f9fafb; display: none; flex-direction: column;
+    }
+    #lm-ai-panel.max #lm-ai-sidebar { display: flex; }
+    .lm-side-head {
+      padding: 12px; border-bottom: 1px solid #e5e7eb; display: flex; gap: 6px;
+    }
+    .lm-side-head button {
+      flex: 1; padding: 8px 10px; border: 1px solid #2563eb; background: #2563eb; color: #fff;
+      border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: 500;
+    }
+    .lm-side-head button:hover { background: #1d4ed8; }
+    .lm-side-head .ghost { background: #fff; color: #ef4444; border-color: #fecaca; flex: 0 0 auto; }
+    .lm-side-head .ghost:hover { background: #fef2f2; }
+    #lm-ai-convos { flex: 1; overflow-y: auto; padding: 6px; }
+    .lm-convo {
+      padding: 10px 12px; border-radius: 8px; margin-bottom: 4px; cursor: pointer;
+      display: flex; align-items: center; gap: 8px; font-size: 13px; color: #334155;
+      transition: background 0.1s;
+    }
+    .lm-convo:hover { background: #e2e8f0; }
+    .lm-convo.active { background: #dbeafe; color: #1e40af; }
+    .lm-convo .lm-cv-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .lm-convo .lm-cv-time { font-size: 10px; color: #94a3b8; flex-shrink: 0; }
+    .lm-convo .lm-cv-del {
+      width: 22px; height: 22px; border-radius: 4px; border: 0; background: transparent;
+      color: #94a3b8; cursor: pointer; opacity: 0; transition: opacity 0.1s;
+      flex-shrink: 0;
+    }
+    .lm-convo:hover .lm-cv-del { opacity: 1; }
+    .lm-convo .lm-cv-del:hover { background: #fee2e2; color: #ef4444; }
+    .lm-side-empty { padding: 20px; color: #94a3b8; font-size: 12px; text-align: center; }
+
+    /* 右侧主对话区 */
+    #lm-ai-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+    /* 提示语 chips */
+    #lm-ai-suggest {
+      border-bottom: 1px solid #e5e7eb; background: #f8fafc; font-size: 12px;
+      transition: max-height 0.2s ease;
+    }
+    #lm-ai-suggest.collapsed { max-height: 32px; overflow: hidden; }
+    #lm-ai-suggest-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; cursor: pointer; user-select: none; color: #475569; font-weight: 500;
+    }
+    #lm-ai-suggest-head:hover { background: #f1f5f9; }
+    #lm-ai-suggest-head .toggle { font-size: 11px; color: #94a3b8; }
+    #lm-ai-suggest-body { padding: 4px 12px 10px; display: flex; flex-wrap: wrap; gap: 5px; }
+    .lm-chip {
+      display: inline-block; padding: 4px 12px; background: #fff;
+      border: 1px solid #cbd5e1; border-radius: 14px; font-size: 12px; color: #334155;
+      cursor: pointer; transition: all 0.12s;
+    }
+    .lm-chip:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .lm-chip-used::before { content: "✓ "; color: #16a34a; font-weight: bold; }
+    .lm-chip:hover.lm-chip-used::before { color: #fff; }
+
+    /* 消息区 */
+    #lm-ai-msgs {
+      flex: 1; overflow-y: auto; padding: 16px;
+      background: #f9fafb; font-size: 14px; line-height: 1.55;
+    }
+    .lm-msg-row { display: flex; margin-bottom: 12px; gap: 8px; align-items: flex-end; }
+    .lm-msg-row.user { justify-content: flex-end; }
+    .lm-msg-row.ai { justify-content: flex-start; }
+    .lm-msg-avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-size: 16px;
+      flex-shrink: 0;
+    }
+    .lm-msg-row.ai .lm-msg-avatar { background: #dbeafe; color: #1d4ed8; }
+    .lm-msg-row.user .lm-msg-avatar { background: #fde68a; color: #92400e; }
+    .lm-bubble {
+      max-width: 78%; padding: 10px 14px; border-radius: 14px;
+      word-wrap: break-word; white-space: pre-wrap;
+    }
+    .lm-msg-row.user .lm-bubble { background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+    .lm-msg-row.ai .lm-bubble { background: #fff; color: #1f2937; border: 1px solid #e5e7eb; border-bottom-left-radius: 4px; }
+    .lm-msg-row.ai .lm-bubble.typing::after {
+      content: ""; display: inline-block; width: 6px; height: 6px;
+      background: #9ca3af; border-radius: 50%; margin-left: 2px;
+      animation: lm-blink 1.2s infinite;
+    }
+    @keyframes lm-blink { 0%,100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+    /* Action 卡片基类（v0.4 真渲染） */
+    .lm-action {
+      max-width: 92%; background: #fff; border: 1px solid #e5e7eb; border-left: 3px solid #10b981;
+      padding: 12px 14px; border-radius: 10px; font-size: 13px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .lm-action.lm-act-link { border-left-color: #3b82f6; }
+    .lm-action.lm-act-confirm { border-left-color: #f59e0b; }
+    .lm-action.lm-act-receipt-success { border-left-color: #10b981; }
+    .lm-action.lm-act-receipt-failed { border-left-color: #ef4444; }
+    .lm-action .lm-act-title { font-weight: 600; color: #1f2937; margin-bottom: 6px; font-size: 14px; }
+    .lm-action .lm-act-subtitle { color: #6b7280; font-size: 12px; margin-bottom: 8px; }
+    .lm-action .lm-act-meta-bar { display: flex; gap: 10px; align-items: center; font-size: 11px; color: #94a3b8; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #e5e7eb; }
+    .lm-action .lm-act-meta-bar .lm-act-tag { font-family: ui-monospace, monospace; }
+    .lm-action details { margin-top: 6px; }
+    .lm-action summary { cursor: pointer; color: #2563eb; font-size: 11px; user-select: none; }
+    .lm-action summary:hover { text-decoration: underline; }
+    .lm-action pre {
+      margin: 6px 0 0; padding: 8px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px;
+      max-height: 260px; overflow: auto; font-size: 11px; line-height: 1.4;
+    }
+
+    /* Table action */
+    .lm-act-table-wrap { overflow-x: auto; max-width: 100%; margin: 4px 0 6px; }
+    .lm-act-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .lm-act-table th { background: #f9fafb; padding: 8px 10px; text-align: left; font-weight: 600; color: #475569; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+    .lm-act-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; }
+    .lm-act-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .lm-act-table tr:hover td { background: #f9fafb; }
+    .lm-act-table-empty { padding: 14px; text-align: center; color: #94a3b8; font-size: 12px; }
+    .lm-act-pagination { font-size: 11px; color: #94a3b8; margin-top: 6px; }
+
+    /* Card metric */
+    .lm-act-metric { display: flex; align-items: baseline; gap: 8px; margin: 6px 0; }
+    .lm-act-metric-value { font-size: 28px; font-weight: 700; color: #1f2937; line-height: 1; font-variant-numeric: tabular-nums; }
+    .lm-act-metric-unit { font-size: 14px; color: #6b7280; }
+    .lm-act-metric-trend { margin-left: auto; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    .lm-act-metric-trend.up { background: #ecfdf5; color: #047857; }
+    .lm-act-metric-trend.down { background: #fef2f2; color: #b91c1c; }
+    .lm-act-metric-trend.flat { background: #f3f4f6; color: #4b5563; }
+    .lm-act-metric-subtitle { font-size: 12px; color: #6b7280; margin-top: 2px; }
+
+    /* Card kv */
+    .lm-act-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 4px 0; font-size: 13px; }
+    .lm-act-kv dt { color: #64748b; font-weight: 500; }
+    .lm-act-kv dd { margin: 0; color: #1f2937; }
+
+    /* Chart */
+    .lm-act-chart-canvas { max-height: 240px; max-width: 100%; }
+
+    /* Link */
+    .lm-act-link a {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 12px; background: #eff6ff; color: #1d4ed8;
+      border-radius: 6px; font-size: 13px; font-weight: 500; text-decoration: none;
+      border: 1px solid #bfdbfe;
+    }
+    .lm-act-link a:hover { background: #dbeafe; text-decoration: none; }
+
+    /* View More 深链 —— v0.4：超过预览数时跳业务页 */
+    .lm-act-view-more {
+      display: inline-block; margin-top: 8px;
+      padding: 6px 12px; font-size: 12.5px; font-weight: 500;
+      color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe;
+      border-radius: 6px; text-decoration: none;
+    }
+    .lm-act-view-more:hover { background: #dbeafe; color: #1d4ed8; text-decoration: none; }
+    .lm-act-truncated-note { font-size: 11px; color: #94a3b8; margin-top: 6px; }
+
+    /* Confirm */
+    .lm-act-confirm-body { color: #374151; margin: 4px 0 8px; line-height: 1.55; }
+    .lm-act-confirm-details { background: #fffbeb; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 12px; }
+    .lm-act-confirm-details .lm-act-kv { gap: 4px 12px; }
+    .lm-act-btns { display: flex; gap: 8px; }
+    .lm-act-btns button { padding: 6px 14px; border-radius: 6px; border: 0; cursor: pointer; font-size: 13px; font-weight: 500; }
+    .lm-act-btn-primary { background: #2563eb; color: #fff; }
+    .lm-act-btn-primary:hover { background: #1d4ed8; }
+    .lm-act-btn-danger { background: #ef4444; color: #fff; }
+    .lm-act-btn-danger:hover { background: #dc2626; }
+    .lm-act-btn-ghost { background: #fff; color: #475569; border: 1px solid #cbd5e1; }
+    .lm-act-btn-ghost:hover { background: #f8fafc; }
+    .lm-act-btns button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Receipt */
+    .lm-act-receipt-status {
+      display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 600;
+    }
+    .lm-act-receipt-status.success { background: #ecfdf5; color: #047857; }
+    .lm-act-receipt-status.failed { background: #fef2f2; color: #b91c1c; }
+    .lm-act-receipt-status.partial_success { background: #fefce8; color: #92400e; }
+    .lm-act-receipt-summary { color: #374151; margin: 6px 0; line-height: 1.55; }
+    .lm-act-receipt-details ul { margin: 6px 0; padding-left: 20px; font-size: 12px; }
+    .lm-act-receipt-details li.ok::marker { color: #10b981; }
+    .lm-act-receipt-details li.error::marker { color: #ef4444; }
+
+    /* Plan / Progress */
+    .lm-act-plan-step {
+      display: flex; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 12px;
+      margin-bottom: 4px; align-items: center;
+    }
+    .lm-act-plan-step.pending { background: #f8fafc; color: #94a3b8; }
+    .lm-act-plan-step.running { background: #eff6ff; color: #1e40af; }
+    .lm-act-plan-step.completed { background: #ecfdf5; color: #047857; }
+    .lm-act-plan-step.failed { background: #fef2f2; color: #b91c1c; }
+    .lm-act-progress-bar { height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; margin: 6px 0; }
+    .lm-act-progress-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #2563eb); transition: width 0.3s; }
+    .lm-act-progress-meta { font-size: 11px; color: #6b7280; }
+
+    /* Form / Input / Choice */
+    .lm-act-form-field { margin-bottom: 10px; }
+    .lm-act-form-field label { display: block; font-size: 12px; color: #475569; margin-bottom: 4px; font-weight: 500; }
+    .lm-act-form-field label .req { color: #ef4444; }
+    .lm-act-form-field input,
+    .lm-act-form-field textarea,
+    .lm-act-form-field select {
+      width: 100%; padding: 6px 10px; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 13px;
+      font-family: inherit;
+    }
+    .lm-act-form-field input:focus,
+    .lm-act-form-field textarea:focus,
+    .lm-act-form-field select:focus { outline: 0; border-color: #2563eb; }
+    .lm-act-choice-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+    .lm-act-choice-buttons button {
+      padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    .lm-act-choice-buttons button:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .lm-act-locked { opacity: 0.6; pointer-events: none; }
+
+    /* 空消息 placeholder（新会话） */
+    .lm-msgs-empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100%; color: #94a3b8; text-align: center; padding: 20px;
+    }
+    .lm-msgs-empty .lm-empty-emoji { font-size: 48px; margin-bottom: 12px; }
+    .lm-msgs-empty .lm-empty-title { font-size: 16px; color: #334155; margin-bottom: 6px; }
+    .lm-msgs-empty .lm-empty-tip { font-size: 13px; }
+
+    /* 输入区 */
+    #lm-ai-input {
+      display: flex; padding: 12px; gap: 8px; border-top: 1px solid #e5e7eb; background: #fff;
+      flex-shrink: 0;
+    }
+    #lm-ai-input textarea {
+      flex: 1; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px;
+      font-size: 14px; font-family: inherit; resize: none; outline: none;
+      max-height: 120px; min-height: 42px; line-height: 1.4;
+      transition: border-color 0.1s;
+    }
+    #lm-ai-input textarea:focus { border-color: #2563eb; }
+    #lm-ai-input button {
+      padding: 0 18px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff;
+      border: 0; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500;
+      flex-shrink: 0;
+    }
+    #lm-ai-input button:hover { filter: brightness(1.05); }
+    #lm-ai-input button:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+<div class="lm-layout">
+
+  <aside class="lm-sider">
+    <div class="lm-brand">🛒 LittleMart</div>
+    <nav class="lm-nav">
+      {# v0.3：一套路由 + ?ai=1 query param 切；菜单链接保持当前模式 #}
+      {% set q = '?ai=1' if ai_mode else '' %}
+      {% set ai_tag = '<span class="lm-ai-tag">AI</span>' if ai_mode else '' %}
+      <a href="/console{{ q }}" class="{% if current_page == 'dashboard' %}active{% endif %}">
+        仪表盘 {{ ai_tag | safe }}
+      </a>
+      <a href="/console/products{{ q }}" class="{% if current_page == 'products' %}active{% endif %}">
+        商品管理 {{ ai_tag | safe }}
+      </a>
+      <a href="/console/customers{{ q }}" class="{% if current_page == 'customers' %}active{% endif %}">
+        客户管理 {{ ai_tag | safe }}
+      </a>
+      <a href="/console/orders{{ q }}" class="{% if current_page == 'orders' %}active{% endif %}">
+        订单管理 {{ ai_tag | safe }}
+      </a>
+      <a href="/console/reports{{ q }}" class="{% if current_page == 'reports' %}active{% endif %}">
+        数据报表 {{ ai_tag | safe }}
+      </a>
+      <div class="lm-section">{% if ai_mode %}切换{% else %}体验 AI 助手{% endif %}</div>
+      {% if ai_mode %}
+        <a href="/console" style="color:#9ca3af;">← 关闭 AI 助手</a>
+      {% else %}
+        <a href="/console?ai=1" style="color: #fbbf24;">→ 启用 AI 助手 ✨</a>
+      {% endif %}
+    </nav>
+  </aside>
+
+  <main class="lm-main">
+    <div class="lm-header">
+      <h1>{% block heading %}{% endblock %}</h1>
+      <span class="lm-mode-tag {% if ai_mode %}ai{% else %}normal{% endif %}">
+        {% if ai_mode %}🤖 AI 助手版{% else %}📦 普通版{% endif %}
+      </span>
+    </div>
+
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<!-- ============================================================ -->
+<!--   AI 助手 v0.4 —— 多会话 / 持久化 / 放大                     -->
+<!-- ============================================================ -->
+<button id="lm-ai-trigger" onclick="lmAi.open()" title="问 AI 助手">
+  💬
+  <span class="lm-badge" id="lm-ai-badge" style="display:none">0</span>
+</button>
+
+<div id="lm-ai-mask" onclick="lmAi.toggleMax()"></div>
+
+<div id="lm-ai-panel" class="mini">
+  <div id="lm-ai-header">
+    <div class="lm-avatar">🤖</div>
+    <div class="lm-title">
+      <span id="lm-ai-title-text">LittleMart AI 助手</span>
+      <small>基于 ChuanYi · 用自然语言操作业务</small>
+    </div>
+    <div class="lm-actions">
+      <button class="lm-btn" onclick="lmAi.newConvo()" title="新建会话">＋</button>
+      <button class="lm-btn" onclick="lmAi.toggleMax()" title="放大 / 还原" id="lm-btn-max">⛶</button>
+      <button class="lm-btn" onclick="lmAi.close()" title="关闭">✕</button>
+    </div>
+  </div>
+
+  <div id="lm-ai-body">
+    <!-- 会话列表（仅 max 模式可见） -->
+    <aside id="lm-ai-sidebar">
+      <div class="lm-side-head">
+        <button onclick="lmAi.newConvo()">＋ 新建会话</button>
+        <button class="ghost" onclick="lmAi.clearAll()" title="清空所有会话">🗑</button>
+      </div>
+      <div id="lm-ai-convos"></div>
+    </aside>
+
+    <!-- 对话主区 -->
+    <section id="lm-ai-main">
+      {# 页面感知提示语 chips（v0.3）—— 服务端按 current_page 注入 #}
+      {% if page_prompts %}
+      <div id="lm-ai-suggest" data-page="{{ current_page }}">
+        <div id="lm-ai-suggest-head" onclick="lmAi.toggleSuggest()">
+          <span>💡 {{ page_prompts.title }}</span>
+          <span class="toggle">点击折叠 ▾</span>
+        </div>
+        <div id="lm-ai-suggest-body">
+          {% for p in page_prompts['items'] %}
+            <span class="lm-chip" data-prompt="{{ p }}" onclick="lmAi.fillPrompt(this)">{{ p }}</span>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div id="lm-ai-msgs"></div>
+
+      <form id="lm-ai-input" onsubmit="lmAi.send(event)">
+        <textarea id="lm-ai-text" rows="1" placeholder="输入问题... (Enter 发送，Shift+Enter 换行)"
+                  onkeydown="lmAi.onKey(event)" oninput="lmAi.autoGrow(this)"></textarea>
+        <button type="submit" id="lm-ai-btn">发送</button>
+      </form>
+    </section>
+  </div>
+</div>
+
+<script>
+  // ChuanYi 后端地址（业务系统通过这个跟 ChuanYi 集成）
+  const CHUANYI_API = "http://localhost:8000";
+
+  // v0.5：业务方后端 server-side 注入的 e-context（opaque blob，ChuanYi 不解析只透传）
+  // 生产环境此值由业务方 SSO/session 渲染时填入，每次页面加载都是新 token。
+  // 演示环境用 make_demo_e_context() 签固定 admin 用户。
+  const LM_E_CONTEXT = {{ (e_context | tojson | safe) if e_context else 'null' }};
+
+  // ============================================================
+  //  存储 schema（localStorage）
+  //    lm-ai/conversations  -> [{id, title, sessionId, createdAt, updatedAt}]
+  //    lm-ai/current        -> 当前 conversation id
+  //    lm-ai/msgs/<id>      -> [{role: "user"|"ai"|"action", text?, action?, ts}]
+  //    lm-ai/panel-open     -> "1" / "0"
+  //    lm-ai/panel-mode     -> "mini" / "max"
+  //    lm-ai/suggest-coll   -> "1" / "0"
+  //    lm-ai/prompts-used   -> {prompt: ts}
+  // ============================================================
+  const KEY_CONVOS = "lm-ai/conversations";
+  const KEY_CURRENT = "lm-ai/current";
+  const KEY_MSGS = (id) => "lm-ai/msgs/" + id;
+  const KEY_OPEN = "lm-ai/panel-open";
+  const KEY_MODE = "lm-ai/panel-mode";
+  const KEY_SUGGEST_COLL = "lm-ai/suggest-coll";
+  const KEY_PROMPTS_USED = "lm-ai/prompts-used";
+
+  function lsGet(k, fallback) { try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  function uid() { return "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8); }
+
+  function fmtTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts), now = new Date();
+    if (d.toDateString() === now.toDateString()) {
+      return d.getHours().toString().padStart(2, "0") + ":" + d.getMinutes().toString().padStart(2, "0");
+    }
+    return (d.getMonth() + 1) + "/" + d.getDate();
+  }
+
+  // ============================================================
+  //  AI 助手主对象
+  // ============================================================
+  const lmAi = {
+    convos: [],
+    currentId: null,
+    devKey: null,
+    sending: false,
+
+    init() {
+      this.convos = lsGet(KEY_CONVOS, []);
+      this.currentId = lsGet(KEY_CURRENT, null);
+
+      // 没有会话 -> 自动建一个
+      if (!this.convos.length) {
+        const c = this._mkConvo();
+        this.convos.push(c);
+        this.currentId = c.id;
+        this._save();
+      } else if (!this.convos.find((x) => x.id === this.currentId)) {
+        this.currentId = this.convos[0].id;
+        lsSet(KEY_CURRENT, this.currentId);
+      }
+
+      // 清掉所有会话里"正在打字"的孤儿气泡 —— 这是上次 SSE 中断 / 切模型 / 关页面留下的残留，
+      // 不清掉 init 渲染会一直显示转圈，且新一轮 send 会跟它们错位。
+      this.convos.forEach((c) => {
+        const arr = this._msgs(c.id);
+        let dirty = false;
+        for (let i = arr.length - 1; i >= 0; i--) {
+          if (arr[i] && arr[i].role === "ai" && arr[i].typing) {
+            if (!arr[i].text) { arr.splice(i, 1); dirty = true; }
+            else { arr[i] = { ...arr[i], typing: false }; dirty = true; }
+          }
+        }
+        if (dirty) this._setMsgs(c.id, arr);
+      });
+
+      // 恢复面板状态
+      const panel = document.getElementById("lm-ai-panel");
+      const mode = lsGet(KEY_MODE, "mini");
+      panel.classList.remove("mini", "max");
+      panel.classList.add(mode === "max" ? "max" : "mini");
+      if (lsGet(KEY_OPEN, false)) panel.classList.add("open");
+
+      // 恢复 chips 折叠
+      const sg = document.getElementById("lm-ai-suggest");
+      if (sg && lsGet(KEY_SUGGEST_COLL, false)) {
+        sg.classList.add("collapsed");
+        sg.querySelector(".toggle").textContent = "点击展开 ▸";
+      }
+      // 恢复 chips 用过标记
+      const used = lsGet(KEY_PROMPTS_USED, {});
+      document.querySelectorAll(".lm-chip").forEach((c) => {
+        if (used[c.dataset.prompt]) c.classList.add("lm-chip-used");
+      });
+
+      this._renderSidebar();
+      this._renderMsgs();
+      this._renderTitle();
+      this._renderBadge();
+    },
+
+    // ---------- 会话 ----------
+    _mkConvo() {
+      const id = uid();
+      return {
+        id,
+        title: "新会话",
+        sessionId: "lm-" + id, // ChuanYi 后端的 session_id 跟会话绑定
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+    },
+    _save() {
+      lsSet(KEY_CONVOS, this.convos);
+      lsSet(KEY_CURRENT, this.currentId);
+    },
+    _current() { return this.convos.find((c) => c.id === this.currentId); },
+    _msgs(id) { return lsGet(KEY_MSGS(id || this.currentId), []); },
+    _setMsgs(id, msgs) { lsSet(KEY_MSGS(id), msgs); },
+
+    newConvo() {
+      const c = this._mkConvo();
+      this.convos.unshift(c);
+      this.currentId = c.id;
+      this._save();
+      this._renderSidebar();
+      this._renderMsgs();
+      this._renderTitle();
+      this._renderBadge();
+      document.getElementById("lm-ai-text").focus();
+    },
+    switchConvo(id) {
+      if (id === this.currentId) return;
+      this.currentId = id;
+      lsSet(KEY_CURRENT, id);
+      this._renderSidebar();
+      this._renderMsgs();
+      this._renderTitle();
+    },
+    deleteConvo(id, ev) {
+      if (ev) ev.stopPropagation();
+      const c = this.convos.find((x) => x.id === id);
+      if (!c) return;
+      if (!confirm("删除会话「" + c.title + "」？此操作不可恢复。")) return;
+      lsDel(KEY_MSGS(id));
+      this.convos = this.convos.filter((x) => x.id !== id);
+      // 如果删的是当前会话 -> 切到第一个；如果一个不剩 -> 自动建新的
+      if (this.currentId === id) {
+        if (this.convos.length) this.currentId = this.convos[0].id;
+        else { const nc = this._mkConvo(); this.convos.push(nc); this.currentId = nc.id; }
+      }
+      this._save();
+      this._renderSidebar();
+      this._renderMsgs();
+      this._renderTitle();
+      this._renderBadge();
+    },
+    clearAll() {
+      if (!confirm("清空所有会话？所有聊天记录将被永久删除。")) return;
+      this.convos.forEach((c) => lsDel(KEY_MSGS(c.id)));
+      this.convos = [];
+      this.currentId = null;
+      const c = this._mkConvo();
+      this.convos.push(c);
+      this.currentId = c.id;
+      this._save();
+      this._renderSidebar();
+      this._renderMsgs();
+      this._renderTitle();
+      this._renderBadge();
+    },
+
+    // ---------- 面板 ----------
+    open() {
+      document.getElementById("lm-ai-panel").classList.add("open");
+      lsSet(KEY_OPEN, true);
+      setTimeout(() => document.getElementById("lm-ai-text").focus(), 50);
+    },
+    close() {
+      document.getElementById("lm-ai-panel").classList.remove("open");
+      lsSet(KEY_OPEN, false);
+    },
+    toggleMax() {
+      const p = document.getElementById("lm-ai-panel");
+      const isMax = p.classList.contains("max");
+      p.classList.remove("mini", "max");
+      p.classList.add(isMax ? "mini" : "max");
+      lsSet(KEY_MODE, isMax ? "mini" : "max");
+      document.getElementById("lm-btn-max").textContent = isMax ? "⛶" : "❐";
+    },
+
+    // ---------- chips ----------
+    toggleSuggest() {
+      const el = document.getElementById("lm-ai-suggest");
+      if (!el) return;
+      el.classList.toggle("collapsed");
+      const collapsed = el.classList.contains("collapsed");
+      el.querySelector(".toggle").textContent = collapsed ? "点击展开 ▸" : "点击折叠 ▾";
+      lsSet(KEY_SUGGEST_COLL, collapsed);
+    },
+    fillPrompt(chipEl) {
+      const text = chipEl.dataset.prompt || chipEl.textContent.trim();
+      const input = document.getElementById("lm-ai-text");
+      input.value = text;
+      this.autoGrow(input);
+      input.focus();
+      const used = lsGet(KEY_PROMPTS_USED, {});
+      used[text] = Date.now();
+      lsSet(KEY_PROMPTS_USED, used);
+      chipEl.classList.add("lm-chip-used");
+    },
+
+    // ---------- 输入 ----------
+    onKey(e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById("lm-ai-input").requestSubmit();
+      }
+    },
+    autoGrow(ta) {
+      ta.style.height = "auto";
+      ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+    },
+
+    // ---------- 发送 + 流式接收 ----------
+    async send(e) {
+      e.preventDefault();
+      if (this.sending) return;
+
+      // ★ 锁立刻生效（之前放 await 后面，并发 send 全漏过去 → 流被错位到别的气泡里）
+      this.sending = true;
+      document.getElementById("lm-ai-btn").disabled = true;
+
+      const input = document.getElementById("lm-ai-text");
+      const txt = input.value.trim();
+      if (!txt) {
+        this.sending = false;
+        document.getElementById("lm-ai-btn").disabled = false;
+        return;
+      }
+      input.value = "";
+      this.autoGrow(input);
+
+      // ★ 钉住 convoId —— 用户中途切会话，更新也不会写错位
+      const convoId = this.currentId;
+      const cur = this.convos.find((c) => c.id === convoId);
+      if (!cur) {
+        this.sending = false;
+        document.getElementById("lm-ai-btn").disabled = false;
+        return;
+      }
+
+      // 1. 追加 user 消息
+      this._appendMsg({ role: "user", text: txt, ts: Date.now() }, convoId);
+
+      // 2. 首条用户消息 -> 当会话标题
+      const msgsNow = this._msgs(convoId);
+      if (cur.title === "新会话" && msgsNow.filter((m) => m.role === "user").length === 1) {
+        cur.title = txt.length > 18 ? txt.slice(0, 18) + "…" : txt;
+      }
+      cur.updatedAt = Date.now();
+      this._save();
+      this._renderSidebar();
+      this._renderTitle();
+
+      // 3. 拉 dev_key
+      const key = await this._fetchKey();
+      if (!key) {
+        this._appendMsg({
+          role: "ai",
+          text: "⚠ 连不上 ChuanYi（http://localhost:8000）。\n请先启动 ChuanYi 后端，或检查 CORS 配置。",
+          ts: Date.now(),
+        }, convoId);
+        this.sending = false;
+        document.getElementById("lm-ai-btn").disabled = false;
+        return;
+      }
+
+      // 4. 创建 ai 气泡，钉住下标 —— 之后 SSE 流式更新都按 (convoId, idx) 定位
+      let aiMsg = { role: "ai", text: "", ts: Date.now(), typing: true };
+      let aiMsgIdx = this._appendMsg(aiMsg, convoId);
+
+      try {
+        // v0.5：把业务方签的 e-context 当 header 透传给 ChuanYi（ChuanYi 不解析只转发给业务 API）
+        const headers = {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + key,
+        };
+        if (LM_E_CONTEXT) {
+          headers["X-E-Context"] = LM_E_CONTEXT;
+          headers["X-User-Key"] = "lm-demo-admin"; // ChuanYi 限频/审计 hint，不验证
+        }
+        const resp = await fetch(CHUANYI_API + "/v1/chat", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            app: "demo-app",
+            session_id: cur.sessionId,
+            message: txt,
+            user_context: { user_id: "littlemart-front" },
+            options: { stream: true },
+          }),
+        });
+
+        if (!resp.ok) {
+          aiMsg.text = "⚠ 请求失败：" + resp.status;
+          aiMsg.typing = false;
+          this._updateMsgAt(convoId, aiMsgIdx, aiMsg);
+          return;
+        }
+
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const blocks = buf.split("\n\n");
+          buf = blocks.pop() || "";
+          for (const b of blocks) {
+            let ev = "", dat = "";
+            for (const ln of b.split("\n")) {
+              if (ln.startsWith("event:")) ev = ln.slice(6).trim();
+              else if (ln.startsWith("data:")) dat += ln.slice(5).trim();
+            }
+            if (!ev) continue;
+            try {
+              const data = JSON.parse(dat);
+              if (ev === "text" && data.content) {
+                aiMsg.text += data.content;
+                this._updateMsgAt(convoId, aiMsgIdx, aiMsg);
+              } else if (ev === "action") {
+                // 1) 结掉当前 ai 文字气泡
+                aiMsg.typing = false;
+                this._updateMsgAt(convoId, aiMsgIdx, aiMsg);
+                // 2) 追加 action 卡片
+                this._appendMsg({ role: "action", action: data, ts: Date.now() }, convoId);
+                // 3) 为可能的更多 text 开"全新"的 ai 气泡（不复用对象，避免引用混乱）
+                aiMsg = { role: "ai", text: "", ts: Date.now(), typing: true };
+                aiMsgIdx = this._appendMsg(aiMsg, convoId);
+              }
+            } catch (e) { /* 忽略不能解析的 SSE 块 */ }
+          }
+        }
+        aiMsg.typing = false;
+        this._updateMsgAt(convoId, aiMsgIdx, aiMsg);
+
+        // 收尾：如果最后一条 ai 是空（action 后没再说话），删掉
+        const finalArr = this._msgs(convoId);
+        if (finalArr.length && finalArr[finalArr.length - 1].role === "ai" && !finalArr[finalArr.length - 1].text) {
+          finalArr.pop();
+          this._setMsgs(convoId, finalArr);
+          if (convoId === this.currentId) this._renderMsgs();
+        }
+      } catch (e) {
+        aiMsg.text = "⚠ " + e.message;
+        aiMsg.typing = false;
+        this._updateMsgAt(convoId, aiMsgIdx, aiMsg);
+      } finally {
+        this.sending = false;
+        document.getElementById("lm-ai-btn").disabled = false;
+        cur.updatedAt = Date.now();
+        this._save();
+        this._renderSidebar();
+      }
+    },
+
+    async _fetchKey() {
+      if (this.devKey) return this.devKey;
+      try {
+        const r = await fetch(CHUANYI_API + "/admin/dev-key");
+        if (r.ok) {
+          const j = await r.json();
+          this.devKey = j.key;
+        }
+      } catch (e) { /* CORS 或网络挂了 */ }
+      return this.devKey;
+    },
+
+    // ---------- 消息持久化（全部按 convoId 显式寻址，避免并发错位） ----------
+    _appendMsg(m, convoId) {
+      const id = convoId || this.currentId;
+      const arr = this._msgs(id);
+      arr.push(m);
+      this._setMsgs(id, arr);
+      // 仅当当前页面就在这个会话上，才动 DOM
+      if (id === this.currentId) {
+        this._renderOneMsg(m);
+        this._scrollBottom();
+      }
+      return arr.length - 1; // 钉住下标，给 _updateMsgAt 用
+    },
+    _updateMsgAt(convoId, idx, m) {
+      const id = convoId || this.currentId;
+      const arr = this._msgs(id);
+      if (idx < 0 || idx >= arr.length) return;
+      arr[idx] = m;
+      this._setMsgs(id, arr);
+      if (id !== this.currentId) return; // 不在当前会话不动 DOM
+
+      // 优化：流式更新最后一条时直接改 textContent，不全量重渲（避免抖动 + 滚动条乱跳）
+      if (idx === arr.length - 1 && m.role === "ai") {
+        const last = document.querySelector("#lm-ai-msgs > :last-child");
+        if (last && last.classList.contains("lm-msg-row") && last.classList.contains("ai")) {
+          const bubble = last.querySelector(".lm-bubble");
+          if (bubble) {
+            bubble.textContent = m.text;
+            if (m.typing) bubble.classList.add("typing"); else bubble.classList.remove("typing");
+            this._scrollBottom();
+            return;
+          }
+        }
+      }
+      // 兜底：全量重渲（不是流式情况）
+      this._renderMsgs();
+    },
+    _scrollBottom() {
+      const box = document.getElementById("lm-ai-msgs");
+      if (box) box.scrollTop = 1e9;
+    },
+
+    // ---------- 渲染 ----------
+    _renderSidebar() {
+      const box = document.getElementById("lm-ai-convos");
+      if (!box) return;
+      // 按 updatedAt 降序
+      const sorted = [...this.convos].sort((a, b) => b.updatedAt - a.updatedAt);
+      if (!sorted.length) { box.innerHTML = '<div class="lm-side-empty">还没有会话</div>'; return; }
+      box.innerHTML = sorted.map((c) => `
+        <div class="lm-convo ${c.id === this.currentId ? "active" : ""}" onclick="lmAi.switchConvo('${c.id}')">
+          <span style="font-size:14px;">💬</span>
+          <span class="lm-cv-title">${escapeHtml(c.title)}</span>
+          <span class="lm-cv-time">${fmtTime(c.updatedAt)}</span>
+          <button class="lm-cv-del" onclick="lmAi.deleteConvo('${c.id}', event)" title="删除">✕</button>
+        </div>
+      `).join("");
+    },
+    _renderTitle() {
+      const c = this._current();
+      const el = document.getElementById("lm-ai-title-text");
+      if (el && c) el.textContent = c.title;
+    },
+    _renderBadge() {
+      const b = document.getElementById("lm-ai-badge");
+      if (!b) return;
+      const n = this.convos.length;
+      if (n > 1) { b.textContent = n; b.style.display = "inline-block"; }
+      else { b.style.display = "none"; }
+    },
+    _renderMsgs() {
+      const box = document.getElementById("lm-ai-msgs");
+      if (!box) return;
+      const msgs = this._msgs();
+      if (!msgs.length) {
+        box.innerHTML = `
+          <div class="lm-msgs-empty">
+            <div class="lm-empty-emoji">🤖</div>
+            <div class="lm-empty-title">你好！我是 LittleMart AI 助手</div>
+            <div class="lm-empty-tip">可以查商品/订单/客户，做退款发货，看报表。<br>试试上方💡里的提示语。</div>
+          </div>`;
+        return;
+      }
+      box.innerHTML = "";
+      msgs.forEach((m) => this._renderOneMsg(m, true));
+      this._scrollBottom();
+    },
+    _renderOneMsg(m, batch) {
+      const box = document.getElementById("lm-ai-msgs");
+      if (!box) return;
+      // 如果之前是 empty placeholder，先清掉
+      if (!batch && box.querySelector(".lm-msgs-empty")) box.innerHTML = "";
+
+      let node;
+      if (m.role === "user") {
+        node = document.createElement("div");
+        node.className = "lm-msg-row user";
+        node.innerHTML = `
+          <div class="lm-bubble"></div>
+          <div class="lm-msg-avatar">🧑</div>`;
+        node.querySelector(".lm-bubble").textContent = m.text;
+      } else if (m.role === "ai") {
+        node = document.createElement("div");
+        node.className = "lm-msg-row ai";
+        node.innerHTML = `
+          <div class="lm-msg-avatar">🤖</div>
+          <div class="lm-bubble${m.typing ? " typing" : ""}"></div>`;
+        node.querySelector(".lm-bubble").textContent = m.text;
+      } else if (m.role === "action") {
+        const a = m.action || {};
+        node = document.createElement("div");
+        node.className = "lm-msg-row ai";
+        node.appendChild(document.createElement("div")); // avatar 占位
+        node.appendChild(lmAi._renderAction(a));
+      }
+      if (node) box.appendChild(node);
+    },
+
+    // ============================================================
+    //  Action 渲染器（v0.4 真画 16 种）
+    // ============================================================
+    _renderAction(a) {
+      const key = (a.type || "") + "." + (a.subtype || "");
+      const dispatch = {
+        "render.table":          (x) => this._renderTable(x),
+        "render.card":           (x) => this._renderCard(x),
+        "render.chart":          (x) => this._renderChart(x),
+        "render.text":           (x) => this._renderText(x),
+        "render.code":           (x) => this._renderCode(x),
+        "render.json":           (x) => this._renderJson(x),
+        "navigation.link":       (x) => this._renderLink(x),
+        "navigation.embed":      (x) => this._renderEmbed(x),
+        "interactive.confirm":   (x) => this._renderConfirm(x),
+        "interactive.choice":    (x) => this._renderChoice(x),
+        "interactive.input":     (x) => this._renderInput(x),
+        "interactive.form":      (x) => this._renderForm(x),
+        "interactive.file_upload": (x) => this._renderUnknown(x),
+        "workflow.plan":         (x) => this._renderPlan(x),
+        "workflow.progress":     (x) => this._renderProgress(x),
+        "workflow.receipt":      (x) => this._renderReceipt(x),
+      };
+      const fn = dispatch[key] || ((x) => this._renderUnknown(x));
+      return fn(a);
+    },
+
+    _actBox(extraClass) {
+      const el = document.createElement("div");
+      el.className = "lm-action" + (extraClass ? " " + extraClass : "");
+      return el;
+    },
+    _actHeader(box, a, subtitle) {
+      if (a.title) {
+        const t = document.createElement("div");
+        t.className = "lm-act-title";
+        t.textContent = a.title;
+        box.appendChild(t);
+      }
+      if (subtitle) {
+        const s = document.createElement("div");
+        s.className = "lm-act-subtitle";
+        s.textContent = subtitle;
+        box.appendChild(s);
+      }
+    },
+    _actFooter(box, a) {
+      const f = document.createElement("div");
+      f.className = "lm-act-meta-bar";
+      f.innerHTML = `
+        <span class="lm-act-tag">${escapeHtml((a.type || "?") + "." + (a.subtype || "?"))}</span>
+        ${a.trace_id ? `<span title="trace ID">${escapeHtml(a.trace_id)}</span>` : ""}
+        <span style="margin-left:auto">
+          <details>
+            <summary>JSON</summary>
+            <pre></pre>
+          </details>
+        </span>`;
+      f.querySelector("pre").textContent = JSON.stringify(a, null, 2).slice(0, 6000);
+      box.appendChild(f);
+    },
+
+    // ── 通用值格式化（支持 LittleMart 的 currency_cny_cents / datetime） ──
+    _fmt(value, format) {
+      if (value == null) return "—";
+      if (format === "currency_cny_cents") {
+        const n = Number(value);
+        if (Number.isFinite(n)) return "¥" + (n / 100).toFixed(2);
+      }
+      if (format === "datetime" && typeof value === "string") {
+        const d = new Date(value);
+        if (!isNaN(d.getTime())) {
+          return d.getFullYear() + "-" +
+            String(d.getMonth() + 1).padStart(2, "0") + "-" +
+            String(d.getDate()).padStart(2, "0") + " " +
+            String(d.getHours()).padStart(2, "0") + ":" +
+            String(d.getMinutes()).padStart(2, "0");
+        }
+      }
+      if (typeof value === "object") return JSON.stringify(value);
+      return String(value);
+    },
+
+    // ── render.table ──
+    _renderTable(a) {
+      const box = this._actBox();
+      const cfg = a.config || {};
+      const rows = Array.isArray(cfg.rows) ? cfg.rows : [];
+      let cols = Array.isArray(cfg.columns) ? cfg.columns : [];
+      // 没有 columns 则从第一行推
+      if (!cols.length && rows.length && typeof rows[0] === "object") {
+        cols = Object.keys(rows[0]).map((k) => ({ key: k, label: k }));
+      }
+      this._actHeader(box, a, a.summary);
+
+      if (!rows.length) {
+        const empty = document.createElement("div");
+        empty.className = "lm-act-table-empty";
+        empty.textContent = "无数据";
+        box.appendChild(empty);
+      } else {
+        const wrap = document.createElement("div");
+        wrap.className = "lm-act-table-wrap";
+        const tbl = document.createElement("table");
+        tbl.className = "lm-act-table";
+        // thead
+        const thead = document.createElement("thead");
+        const tr = document.createElement("tr");
+        cols.forEach((c) => {
+          const th = document.createElement("th");
+          th.textContent = c.label || c.key;
+          tr.appendChild(th);
+        });
+        thead.appendChild(tr);
+        tbl.appendChild(thead);
+        // tbody
+        const tbody = document.createElement("tbody");
+        rows.slice(0, 50).forEach((row) => {
+          const tr = document.createElement("tr");
+          cols.forEach((c) => {
+            const td = document.createElement("td");
+            const v = (row || {})[c.key];
+            const isNum = typeof v === "number" || c.format === "currency_cny_cents";
+            if (isNum) td.classList.add("num");
+            td.textContent = this._fmt(v, c.format);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        wrap.appendChild(tbl);
+        box.appendChild(wrap);
+
+        // pagination/total 提示文字（无数据时不显示）
+        const total = cfg.pagination && cfg.pagination.total;
+        if (total != null && total > rows.length) {
+          const note = document.createElement("div");
+          note.className = "lm-act-truncated-note";
+          note.textContent = `共 ${total} 条，仅在 chat 中预览前 ${rows.length} 条`;
+          box.appendChild(note);
+        } else if (total != null) {
+          const p = document.createElement("div");
+          p.className = "lm-act-pagination";
+          p.textContent = `共 ${total} 条`;
+          box.appendChild(p);
+        }
+      }
+
+      // v0.4：deep-link 按钮 —— 跳业务页 + 自动回填筛选条件
+      if (a.view_more && a.view_more.url) {
+        const link = document.createElement("a");
+        link.className = "lm-act-view-more";
+        link.href = a.view_more.url;
+        link.target = a.view_more.target || "_blank";
+        link.rel = "noopener";
+        link.textContent = a.view_more.label || "查看完整结果";
+        box.appendChild(link);
+      }
+
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── render.card ──
+    _renderCard(a) {
+      const box = this._actBox();
+      const cfg = a.config || {};
+      const variant = a.variant || cfg.variant || "metric";
+      this._actHeader(box, a);
+
+      if (variant === "metric") {
+        // value 可能在 config.value、config.amount、a.value 或 raw 顶层
+        const value = cfg.value != null ? cfg.value : (cfg.amount != null ? cfg.amount : a.value);
+        const unit = cfg.unit;
+        const subtitle = cfg.subtitle;
+        const trend = cfg.trend; // {direction, value, compared_to}
+
+        const wrap = document.createElement("div");
+        wrap.className = "lm-act-metric";
+        const v = document.createElement("span");
+        v.className = "lm-act-metric-value";
+        // 如果格式是 currency_cny_cents 自动转
+        if (typeof value === "number" && (cfg.format === "currency_cny_cents" || (a.title && a.title.includes("销售")))) {
+          v.textContent = "¥" + (value / 100).toFixed(2);
+        } else {
+          v.textContent = value != null ? String(value) : "—";
+        }
+        wrap.appendChild(v);
+        if (unit) {
+          const u = document.createElement("span");
+          u.className = "lm-act-metric-unit";
+          u.textContent = unit;
+          wrap.appendChild(u);
+        }
+        if (trend && typeof trend === "object") {
+          const t = document.createElement("span");
+          t.className = "lm-act-metric-trend " + (trend.direction || "flat");
+          const arrow = trend.direction === "up" ? "↑" : (trend.direction === "down" ? "↓" : "—");
+          t.textContent = `${arrow} ${trend.value || ""}` + (trend.compared_to ? ` vs ${trend.compared_to}` : "");
+          wrap.appendChild(t);
+        }
+        box.appendChild(wrap);
+        if (subtitle) {
+          const s = document.createElement("div");
+          s.className = "lm-act-metric-subtitle";
+          s.textContent = subtitle;
+          box.appendChild(s);
+        }
+      } else if (variant === "kv") {
+        // items: [{key, value}] 或 fields: [{key, label, format}]（LittleMart 风格）
+        const items = Array.isArray(cfg.items) ? cfg.items : (Array.isArray(cfg.fields) ? cfg.fields : []);
+        const dl = document.createElement("dl");
+        dl.className = "lm-act-kv";
+        if (items.length === 0 && cfg && typeof cfg === "object") {
+          // 兜底：把 config 自身当 kv（除了 fields/items 这种 meta 字段）
+          Object.keys(cfg).forEach((k) => {
+            if (k === "fields" || k === "items" || k === "variant") return;
+            const dt = document.createElement("dt"); dt.textContent = k;
+            const dd = document.createElement("dd"); dd.textContent = this._fmt(cfg[k]);
+            dl.appendChild(dt); dl.appendChild(dd);
+          });
+        } else {
+          items.forEach((it) => {
+            const dt = document.createElement("dt");
+            dt.textContent = it.label || it.key || "";
+            const dd = document.createElement("dd");
+            dd.textContent = this._fmt(it.value != null ? it.value : it.default, it.format);
+            dl.appendChild(dt); dl.appendChild(dd);
+          });
+        }
+        box.appendChild(dl);
+      } else {
+        // gauge / 其他 → JSON 兜底
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(cfg, null, 2);
+        box.appendChild(pre);
+      }
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── render.chart ──
+    _renderChart(a) {
+      const box = this._actBox();
+      this._actHeader(box, a, a.summary);
+      const cfg = a.config || {};
+      const canvas = document.createElement("canvas");
+      canvas.className = "lm-act-chart-canvas";
+      box.appendChild(canvas);
+      this._actFooter(box, a);
+
+      // chart.js 可能还没 load（defer）—— 等 window.Chart
+      const draw = () => {
+        if (!window.Chart) { setTimeout(draw, 80); return; }
+        try {
+          const chartType = (a.chart_type === "donut" ? "doughnut" : (a.chart_type || "bar"));
+
+          // 把 ChuanYi 的 config 适配到 Chart.js 格式
+          let labels = [];
+          let datasets = [];
+          if (cfg.x_axis && Array.isArray(cfg.x_axis.data)) labels = cfg.x_axis.data;
+          if (Array.isArray(cfg.series)) {
+            // pie/doughnut: series[0].data = [{name, value}]
+            if (chartType === "pie" || chartType === "doughnut") {
+              const s0 = cfg.series[0] || {};
+              const data = Array.isArray(s0.data) ? s0.data : [];
+              labels = data.map((d) => d.name);
+              datasets = [{
+                data: data.map((d) => d.value),
+                backgroundColor: ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"],
+              }];
+            } else {
+              datasets = cfg.series.map((s, i) => ({
+                label: s.name || `Series ${i + 1}`,
+                data: Array.isArray(s.data) ? s.data : [],
+                backgroundColor: chartType === "bar" ? "#3b82f6" : "rgba(59, 130, 246, 0.15)",
+                borderColor: "#2563eb",
+                borderWidth: 2,
+                tension: 0.25,
+                fill: chartType === "line" || chartType === "area",
+              }));
+            }
+          }
+          new window.Chart(canvas.getContext("2d"), {
+            type: chartType,
+            data: { labels, datasets },
+            options: {
+              responsive: true, maintainAspectRatio: false,
+              plugins: { legend: { display: datasets.length > 1 || chartType === "pie" || chartType === "doughnut" } },
+              scales: (chartType === "pie" || chartType === "doughnut") ? {} : {
+                y: { beginAtZero: true },
+              },
+            },
+          });
+        } catch (e) {
+          // 画失败 → JSON 兜底
+          const pre = document.createElement("pre");
+          pre.textContent = "图表渲染失败：" + e.message + "\n\n" + JSON.stringify(cfg, null, 2);
+          box.replaceChild(pre, canvas);
+        }
+      };
+      setTimeout(draw, 0);
+      return box;
+    },
+
+    // ── render.text ──
+    _renderText(a) {
+      const box = this._actBox();
+      this._actHeader(box, a);
+      const p = document.createElement("div");
+      p.style.whiteSpace = "pre-wrap";
+      p.style.lineHeight = "1.6";
+      p.textContent = a.content || "";
+      box.appendChild(p);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── render.code ──
+    _renderCode(a) {
+      const box = this._actBox();
+      this._actHeader(box, a, a.filename);
+      const pre = document.createElement("pre");
+      pre.textContent = a.content || "";
+      box.appendChild(pre);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── render.json ──
+    _renderJson(a) {
+      const box = this._actBox();
+      this._actHeader(box, a);
+      const pre = document.createElement("pre");
+      try { pre.textContent = JSON.stringify(a.content, null, 2); }
+      catch (e) { pre.textContent = String(a.content); }
+      box.appendChild(pre);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── navigation.link ──
+    _renderLink(a) {
+      const box = this._actBox("lm-act-link");
+      this._actHeader(box, a, a.description);
+      const link = document.createElement("a");
+      link.href = a.url || "#";
+      link.target = a.open_in === "same_tab" ? "_self" : "_blank";
+      link.rel = "noopener";
+      link.innerHTML = `🔗 ${escapeHtml(a.title || a.url)}`;
+      box.appendChild(link);
+      this._actFooter(box, a);
+      return box;
+    },
+    _renderEmbed(a) {
+      const box = this._actBox("lm-act-link");
+      this._actHeader(box, a);
+      const note = document.createElement("div");
+      note.style.fontSize = "12px"; note.style.color = "#6b7280";
+      note.textContent = "（嵌入页 demo 模式下用 Link 替代）";
+      const link = document.createElement("a");
+      link.href = a.url || "#"; link.target = "_blank"; link.rel = "noopener";
+      link.innerHTML = `🔗 在新标签打开`;
+      box.appendChild(note);
+      box.appendChild(link);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── interactive.confirm ──
+    _renderConfirm(a) {
+      const box = this._actBox("lm-act-confirm");
+      this._actHeader(box, a);
+      if (a.body) {
+        const b = document.createElement("div");
+        b.className = "lm-act-confirm-body";
+        b.textContent = a.body;
+        box.appendChild(b);
+      }
+      if (Array.isArray(a.details) && a.details.length) {
+        const wrap = document.createElement("div");
+        wrap.className = "lm-act-confirm-details";
+        const dl = document.createElement("dl"); dl.className = "lm-act-kv";
+        a.details.forEach((d) => {
+          const dt = document.createElement("dt"); dt.textContent = d.key;
+          const dd = document.createElement("dd"); dd.textContent = this._fmt(d.value);
+          dl.appendChild(dt); dl.appendChild(dd);
+        });
+        wrap.appendChild(dl); box.appendChild(wrap);
+      }
+      const btns = document.createElement("div");
+      btns.className = "lm-act-btns";
+      const ok = document.createElement("button");
+      ok.className = "lm-act-btn-" + (a.variant === "danger" ? "danger" : "primary");
+      ok.textContent = a.confirm_label || "确认";
+      const cancel = document.createElement("button");
+      cancel.className = "lm-act-btn-ghost";
+      cancel.textContent = a.cancel_label || "取消";
+      const lock = (label) => {
+        ok.disabled = cancel.disabled = true;
+        btns.classList.add("lm-act-locked");
+        const r = document.createElement("span");
+        r.style.cssText = "margin-left:10px;color:#6b7280;font-size:12px;";
+        r.textContent = "已" + label;
+        btns.appendChild(r);
+      };
+      ok.onclick = () => { lock("确认"); this._postPrompt(a, true); };
+      cancel.onclick = () => { lock("取消"); this._postPrompt(a, false); };
+      btns.appendChild(ok); btns.appendChild(cancel);
+      box.appendChild(btns);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── interactive.choice ──
+    _renderChoice(a) {
+      const box = this._actBox("lm-act-confirm");
+      this._actHeader(box, a, a.body);
+      const wrap = document.createElement("div");
+      wrap.className = "lm-act-choice-buttons";
+      (a.options || []).forEach((op) => {
+        const b = document.createElement("button");
+        b.textContent = op.label || op.value;
+        b.title = op.description || "";
+        b.onclick = () => {
+          wrap.classList.add("lm-act-locked");
+          [...wrap.querySelectorAll("button")].forEach((x) => x.disabled = true);
+          this._postPrompt(a, op.value);
+        };
+        wrap.appendChild(b);
+      });
+      box.appendChild(wrap);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── interactive.input ──
+    _renderInput(a) {
+      const box = this._actBox("lm-act-confirm");
+      this._actHeader(box, a, a.body);
+      const f = document.createElement("div");
+      f.className = "lm-act-form-field";
+      const tag = a.input_type === "textarea" ? "textarea" : "input";
+      const ipt = document.createElement(tag);
+      if (tag === "input") ipt.type = a.input_type || "text";
+      ipt.placeholder = a.placeholder || "";
+      if (a.default_value != null) ipt.value = a.default_value;
+      f.appendChild(ipt);
+      const submit = document.createElement("button");
+      submit.className = "lm-act-btn-primary";
+      submit.textContent = "提交";
+      submit.style.marginTop = "8px";
+      submit.onclick = () => {
+        submit.disabled = true; ipt.disabled = true;
+        this._postPrompt(a, ipt.value);
+      };
+      f.appendChild(submit);
+      box.appendChild(f);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── interactive.form ──
+    _renderForm(a) {
+      const box = this._actBox("lm-act-confirm");
+      this._actHeader(box, a, a.description);
+      const fields = a.fields || [];
+      const inputs = {};
+      fields.forEach((field) => {
+        const wrap = document.createElement("div"); wrap.className = "lm-act-form-field";
+        const lab = document.createElement("label");
+        lab.innerHTML = escapeHtml(field.label || field.name) + (field.required ? ' <span class="req">*</span>' : "");
+        wrap.appendChild(lab);
+        let ipt;
+        if (field.type === "select" && field.options) {
+          ipt = document.createElement("select");
+          field.options.forEach((o) => {
+            const op = document.createElement("option");
+            op.value = o.value; op.textContent = o.label;
+            ipt.appendChild(op);
+          });
+        } else if (field.type === "textarea") {
+          ipt = document.createElement("textarea"); ipt.rows = 3;
+        } else if (field.type === "checkbox") {
+          ipt = document.createElement("input"); ipt.type = "checkbox";
+        } else {
+          ipt = document.createElement("input");
+          ipt.type = (["number", "date"].includes(field.type)) ? field.type : "text";
+        }
+        if (field.placeholder) ipt.placeholder = field.placeholder;
+        if (field.default_value != null) ipt.value = field.default_value;
+        wrap.appendChild(ipt);
+        if (field.description) {
+          const d = document.createElement("div");
+          d.style.cssText = "font-size:11px;color:#94a3b8;margin-top:2px;";
+          d.textContent = field.description;
+          wrap.appendChild(d);
+        }
+        inputs[field.name] = ipt;
+        box.appendChild(wrap);
+      });
+      const btns = document.createElement("div"); btns.className = "lm-act-btns";
+      const ok = document.createElement("button");
+      ok.className = "lm-act-btn-primary";
+      ok.textContent = a.submit_label || "提交";
+      const cancel = document.createElement("button");
+      cancel.className = "lm-act-btn-ghost";
+      cancel.textContent = a.cancel_label || "取消";
+      ok.onclick = () => {
+        const data = {};
+        Object.entries(inputs).forEach(([k, el]) => {
+          data[k] = el.type === "checkbox" ? el.checked : el.value;
+        });
+        ok.disabled = cancel.disabled = true;
+        Object.values(inputs).forEach((el) => el.disabled = true);
+        this._postPrompt(a, data);
+      };
+      cancel.onclick = () => {
+        ok.disabled = cancel.disabled = true;
+        Object.values(inputs).forEach((el) => el.disabled = true);
+        this._postPrompt(a, null);
+      };
+      btns.appendChild(ok); btns.appendChild(cancel); box.appendChild(btns);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── workflow.plan ──
+    _renderPlan(a) {
+      const box = this._actBox();
+      this._actHeader(box, a);
+      (a.steps || []).forEach((s) => {
+        const row = document.createElement("div");
+        row.className = "lm-act-plan-step " + (s.status || "pending");
+        const icon = { pending: "⏳", running: "▶", completed: "✓", failed: "✕", skipped: "—" }[s.status] || "•";
+        row.innerHTML = `<span style="width:18px">${icon}</span><span>${escapeHtml(s.title || ("步骤 " + s.index))}</span>`;
+        if (s.description) {
+          const d = document.createElement("div");
+          d.style.cssText = "color:#6b7280;font-size:11px;margin-left:24px;";
+          d.textContent = s.description;
+          row.appendChild(d);
+        }
+        box.appendChild(row);
+      });
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── workflow.progress ──
+    _renderProgress(a) {
+      const box = this._actBox();
+      this._actHeader(box, a);
+      const p = a.progress || {};
+      const pct = p.total > 0 ? Math.round((p.current / p.total) * 100) : 0;
+      const bar = document.createElement("div"); bar.className = "lm-act-progress-bar";
+      const fill = document.createElement("div"); fill.className = "lm-act-progress-fill";
+      fill.style.width = pct + "%"; bar.appendChild(fill);
+      box.appendChild(bar);
+      const meta = document.createElement("div"); meta.className = "lm-act-progress-meta";
+      meta.textContent = `${p.current || 0} / ${p.total || "?"} ${p.label ? "· " + p.label : ""} ${a.eta_seconds ? "· 剩 " + a.eta_seconds + "s" : ""}`;
+      box.appendChild(meta);
+      if (a.message) {
+        const m = document.createElement("div");
+        m.style.cssText = "font-size:12px;color:#475569;margin-top:6px;";
+        m.textContent = a.message;
+        box.appendChild(m);
+      }
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── workflow.receipt ──
+    _renderReceipt(a) {
+      const box = this._actBox("lm-act-receipt-" + (a.status === "failed" ? "failed" : "success"));
+      this._actHeader(box, a);
+      const st = document.createElement("span");
+      st.className = "lm-act-receipt-status " + (a.status || "success");
+      st.textContent = { success: "成功", partial_success: "部分成功", failed: "失败" }[a.status] || a.status;
+      box.appendChild(st);
+      if (a.summary) {
+        const s = document.createElement("div");
+        s.className = "lm-act-receipt-summary";
+        s.textContent = a.summary;
+        box.appendChild(s);
+      }
+      if (Array.isArray(a.details) && a.details.length) {
+        const wrap = document.createElement("div");
+        wrap.className = "lm-act-receipt-details";
+        const ul = document.createElement("ul");
+        a.details.forEach((d) => {
+          const li = document.createElement("li");
+          li.className = d.status === "ok" ? "ok" : "error";
+          li.textContent = (d.step ? d.step + "：" : "") + (d.message || "");
+          ul.appendChild(li);
+        });
+        wrap.appendChild(ul);
+        box.appendChild(wrap);
+      }
+      if (Array.isArray(a.artifacts) && a.artifacts.length) {
+        a.artifacts.forEach((ar) => {
+          const link = document.createElement("a");
+          link.href = ar.url; link.target = "_blank"; link.rel = "noopener";
+          link.style.cssText = "display:inline-block;margin-top:6px;font-size:12px;";
+          link.textContent = `📎 ${ar.title}`;
+          box.appendChild(link);
+        });
+      }
+      if (a.duration_ms) {
+        const d = document.createElement("div");
+        d.style.cssText = "font-size:11px;color:#94a3b8;margin-top:6px;";
+        d.textContent = "耗时 " + a.duration_ms + " ms";
+        box.appendChild(d);
+      }
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── 兜底 ──
+    _renderUnknown(a) {
+      const box = this._actBox();
+      this._actHeader(box, a, "(暂未实现的 action 类型)");
+      const pre = document.createElement("pre");
+      pre.textContent = JSON.stringify(a, null, 2).slice(0, 4000);
+      box.appendChild(pre);
+      this._actFooter(box, a);
+      return box;
+    },
+
+    // ── 把交互结果回传 ChuanYi /v1/chat/resume ──
+    async _postPrompt(action, value) {
+      if (!action.prompt_id) return; // 非交互类不需要 resume
+      const key = await this._fetchKey();
+      if (!key) return;
+      try {
+        const resumeHeaders = {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + key,
+        };
+        if (LM_E_CONTEXT) {
+          resumeHeaders["X-E-Context"] = LM_E_CONTEXT;
+          resumeHeaders["X-User-Key"] = "lm-demo-admin";
+        }
+        await fetch(CHUANYI_API + "/v1/chat/resume", {
+          method: "POST",
+          headers: resumeHeaders,
+          body: JSON.stringify({
+            prompt_id: action.prompt_id,
+            response: value,
+            session_id: (this._current() || {}).sessionId,
+          }),
+        });
+        // 简化：回传后让 LLM 继续；这里不再 stream，提示用户继续问
+        this._appendMsg({ role: "ai", text: "（已回应：" + this._fmt(value) + "，请继续提问）", ts: Date.now() }, this.currentId);
+      } catch (e) {
+        this._appendMsg({ role: "ai", text: "⚠ 回传失败：" + e.message, ts: Date.now() }, this.currentId);
+      }
+    },
+  };
+
+  // 启动
+  document.addEventListener("DOMContentLoaded", () => lmAi.init());
+</script>
+</body>
+</html>

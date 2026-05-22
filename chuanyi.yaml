@@ -1,0 +1,121 @@
+# ============================================================================
+# 传译 ChuanYi - 启动配置（本地开发，覆盖 chuanyi.example.yaml）
+# ============================================================================
+# 这是 example 的本地副本，主要差异：
+#   1. CORS 加上 http://localhost:9100（LittleMart Demo 前端）
+#   2. storage.postgres.host: localhost（本机直连，非容器名）
+#
+# 业务配置（apps、tools、models）走数据库 + 控制台 UI，不在本文件。
+# ============================================================================
+
+server:
+  host: 0.0.0.0
+  port: 8000
+  workers: 4
+  request_timeout_seconds: 300
+
+console:
+  enabled: true
+  port: 8001
+  auth:
+    type: basic
+    bootstrap_admin:
+      username: admin
+      password_env: BOOTSTRAP_ADMIN_PASSWORD
+
+storage:
+  postgres:
+    url_env: DATABASE_URL                   # .env 里指向 localhost:5432
+    host: localhost
+    port: 5432
+    user: chuanyi
+    password_env: DB_PASSWORD
+    database: chuanyi
+    pool_size: 10
+    max_overflow: 20
+    pool_recycle_seconds: 3600
+  redis:
+    url: redis://localhost:6379/0
+    pool_size: 50
+
+security:
+  encryption_key_env: ENCRYPTION_KEY
+  jwt_secret_env: JWT_SECRET
+  api_key_min_length: 32
+  max_request_body_bytes: 1048576
+  max_message_chars: 8000
+  allow_delete_tools: false
+
+logging:
+  level: ${CHUANYI_LOG_LEVEL:-info}
+  format: json
+  output: stdout
+
+observability:
+  metrics:
+    enabled: true
+    path: /metrics
+    namespace: chuanyi
+  tracing:
+    enabled: false
+    exporter: otlp
+    endpoint_env: OTEL_ENDPOINT
+    sample_rate: 0.1
+  audit:
+    enabled: true
+    backend: postgres
+    retention_days: 90
+  feedback:
+    retention_days: 365
+    pii_masking_level: moderate
+
+# ----------------------------------------------------------------------------
+# CORS —— 加上 9100（LittleMart）解决 "/admin/dev-key" 跨域被拦
+# ----------------------------------------------------------------------------
+cors:
+  enabled: true
+  allow_origins:
+    - "http://localhost:5173"               # Console (Vite dev)
+    - "http://localhost:8001"               # Console (打包后)
+    - "http://localhost:9100"               # LittleMart Demo 前端
+    - "http://127.0.0.1:9100"               # 同上，防有人用 127 访问
+  allow_credentials: true
+
+rate_limit:
+  enabled: true
+  per_user_qps: 10
+  per_app_qps: 100
+  per_ip_qps: 50
+
+sessions:
+  backend: redis
+  ttl_hours: 24
+  max_messages_per_session: 50
+
+features:
+  insights_enabled: true
+  advisor_enabled: false
+  custom_python_enabled: false
+
+bootstrap:
+  enabled: true
+  seed:
+    models:
+      - name: qwen3-8b-local
+        protocol: openai_compat
+        base_url: http://localhost:11434/v1   # 本机跑，非容器名
+        model_id: qwen3:8b
+        api_key: not-needed
+        temperature: 0.1
+        max_tokens: 4096
+    apps:
+      - name: demo-app
+        description: 演示应用（首次启动自动创建）
+        model: qwen3-8b-local
+        system_prompt: |
+          你是一个演示助手。当前演示环境无业务工具集，回答用户基本问题即可。
+
+dev:
+  reload: false
+  debug: ${CHUANYI_DEBUG:-false}
+  prompt_logging: false

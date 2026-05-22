@@ -1,0 +1,63 @@
+# ChuanYi 后端 Python 依赖（运行时，不含 dev / test 工具）
+#
+# 与 pyproject.toml [project.dependencies] 严格同步。
+# pyproject.toml 是 source of truth；本文件方便：
+#   - install.sh 在没 uv/没 pip 解析 pyproject 能力时用 pip install -r 兜底
+#   - 部分企业内网镜像（pypi.tuna 等）pip 工具链对 -r requirements.txt 兼容更好
+#
+# 如要带传递依赖的完全锁定版本（生产严谨场景），请用：
+#   uv pip compile pyproject.toml -o requirements.lock.txt
+# 然后 install 时 pip install -r requirements.lock.txt
+
+# ── Web 框架 ──
+fastapi>=0.115
+uvicorn[standard]>=0.32
+starlette>=0.41
+
+# ── 配置 / 校验 ──
+pydantic>=2.9
+pydantic-settings>=2.6
+pyyaml>=6.0.2
+watchdog>=5.0
+
+# ── 数据库 ──
+sqlalchemy[asyncio]>=2.0.36
+asyncpg>=0.30
+aiosqlite>=0.20
+alembic>=1.13
+redis>=5.2
+
+# ── HTTP 客户端 ──
+httpx[http2]>=0.27
+
+# ── LLM 编排 ──
+langgraph>=0.2.50
+langchain-core>=0.3
+langgraph-checkpoint-postgres>=2.0
+
+# ── LLM 适配 ──
+openai>=1.55
+anthropic>=0.40
+google-generativeai>=0.8
+
+# ── OpenAPI 解析 ──
+openapi-pydantic>=0.5
+jsonpath-ng>=1.6
+
+# ── 可观测性 ──
+structlog>=24.4
+prometheus-client>=0.21
+opentelemetry-api>=1.28
+opentelemetry-sdk>=1.28
+opentelemetry-instrumentation-fastapi>=0.49b0
+opentelemetry-exporter-otlp>=1.28
+
+# ── 安全 / 认证 ──
+passlib[bcrypt]>=1.7.4
+bcrypt<4.0
+python-jose[cryptography]>=3.3
+python-multipart>=0.0.17
+
+# ── CLI ──
+typer[all]>=0.13
+rich>=13.9

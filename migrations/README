@@ -1,0 +1,12 @@
+Alembic 数据库迁移目录。
+
+生成新迁移：
+    alembic revision --autogenerate -m "描述"
+
+应用迁移：
+    alembic upgrade head
+
+回滚：
+    alembic downgrade -1
+
+详见 docs/v3/schema.sql（v4 沿用）。

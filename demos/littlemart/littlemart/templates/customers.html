@@ -1,0 +1,55 @@
+{% extends "_layout.html" %}
+{% block title %}LittleMart · 客户管理{% endblock %}
+{% block heading %}客户管理{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form class="filter-bar" method="get">
+    <select name="tier">
+      <option value="">所有等级</option>
+      <option value="vip" {% if tier == 'vip' %}selected{% endif %}>VIP</option>
+      <option value="gold" {% if tier == 'gold' %}selected{% endif %}>Gold</option>
+      <option value="silver" {% if tier == 'silver' %}selected{% endif %}>Silver</option>
+      <option value="normal" {% if tier == 'normal' %}selected{% endif %}>Normal</option>
+    </select>
+    <button type="submit">查询</button>
+    <span style="margin-left: auto; color: #888; font-size: 12px;">共 {{ total }} 个</span>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 60px;">ID</th>
+        <th>姓名</th>
+        <th>电话</th>
+        <th>邮箱</th>
+        <th>等级</th>
+        <th>注册时间</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in customers %}
+      <tr>
+        <td>{{ c.id }}</td>
+        <td>{{ c.name }}</td>
+        <td>{{ c.phone }}</td>
+        <td>{{ c.email }}</td>
+        <td><span class="tag tag-{{ c.tier }}">{{ c.tier }}</span></td>
+        <td>{{ c.created_at | dt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if max_page > 1 %}
+  <div class="pagination">
+    {% set base = "/console/customers" %}
+    {% set q_suffix = "&ai=1" if ai_mode else "" %}
+    {% set qs = "?" + (("tier=" + tier + "&") if tier else "") %}
+    {% if page > 1 %}<a href="{{ base }}{{ qs }}page={{ page - 1 }}{{ q_suffix }}">‹</a>{% endif %}
+    <span style="padding: 4px 8px;">第 {{ page }} / {{ max_page }} 页</span>
+    {% if page < max_page %}<a href="{{ base }}{{ qs }}page={{ page + 1 }}{{ q_suffix }}">›</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

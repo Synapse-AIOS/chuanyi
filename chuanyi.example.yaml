@@ -1,0 +1,164 @@
+# ============================================================================
+# 传译 ChuanYi - 启动配置示例（项目根级）
+# ============================================================================
+# 这是【启动配置】，按 ADR-0012 定义：
+#   - 端口、DB URL、Redis URL、加密 key、首个管理员账号
+#   - 系统启动前必须就位
+#   - 修改后需 reload 或重启
+#
+# 业务配置（apps、tools、models）走数据库 + 控制台 UI，不在本文件。
+# 详见 docs/v4/11-基础设施与部署.md §2
+#
+# 用法：
+#   1. cp chuanyi.example.yaml chuanyi.yaml
+#   2. 编辑替换 ${...} 占位（实际从 .env 注入）
+#   3. docker-compose up -d
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# 服务器
+# ----------------------------------------------------------------------------
+server:
+  host: 0.0.0.0
+  port: 8000
+  workers: 4
+  request_timeout_seconds: 300
+
+# ----------------------------------------------------------------------------
+# 管理控制台
+# ----------------------------------------------------------------------------
+console:
+  enabled: true
+  port: 8001
+  auth:
+    type: basic                           # basic / oauth (Phase 5+)
+    # bootstrap admin 在首次启动时创建到 admin_users 表
+    bootstrap_admin:
+      username: admin
+      password_env: BOOTSTRAP_ADMIN_PASSWORD
+
+# ----------------------------------------------------------------------------
+# 存储
+# ----------------------------------------------------------------------------
+storage:
+  postgres:
+    url_env: DATABASE_URL                 # 优先用这个
+    # 如不设 DATABASE_URL，按以下字段拼装
+    host: postgres
+    port: 5432
+    user: chuanyi
+    password_env: DB_PASSWORD
+    database: chuanyi
+    pool_size: 10
+    max_overflow: 20
+    pool_recycle_seconds: 3600
+  redis:
+    url: redis://redis:6379/0
+    pool_size: 50
+
+# ----------------------------------------------------------------------------
+# 安全
+# ----------------------------------------------------------------------------
+security:
+  encryption_key_env: ENCRYPTION_KEY      # 用于加密 DB 中存的 token
+  jwt_secret_env: JWT_SECRET
+  api_key_min_length: 32
+  max_request_body_bytes: 1048576         # 1MB
+  max_message_chars: 8000
+  allow_delete_tools: false               # DELETE 操作的全局开关
+
+# ----------------------------------------------------------------------------
+# 日志
+# ----------------------------------------------------------------------------
+logging:
+  level: ${CHUANYI_LOG_LEVEL:-info}       # debug / info / warning / error
+  format: json                            # json / console
+  output: stdout
+
+# ----------------------------------------------------------------------------
+# 可观测性
+# ----------------------------------------------------------------------------
+observability:
+  metrics:
+    enabled: true
+    path: /metrics
+    namespace: chuanyi
+  tracing:
+    enabled: false                        # 默认关，生产时由运维开
+    exporter: otlp
+    endpoint_env: OTEL_ENDPOINT
+    sample_rate: 0.1
+  audit:
+    enabled: true
+    backend: postgres
+    retention_days: 90
+  feedback:
+    retention_days: 365
+    pii_masking_level: moderate           # strict / moderate / none
+
+# ----------------------------------------------------------------------------
+# CORS
+# ----------------------------------------------------------------------------
+cors:
+  enabled: true
+  allow_origins:
+    - "http://localhost:5173"             # 前端开发
+    - "http://localhost:8001"             # 控制台
+    # 生产部署时加上业务系统的 origin
+  allow_credentials: true
+
+# ----------------------------------------------------------------------------
+# 限流
+# ----------------------------------------------------------------------------
+rate_limit:
+  enabled: true
+  per_user_qps: 10
+  per_app_qps: 100
+  per_ip_qps: 50
+
+# ----------------------------------------------------------------------------
+# 会话
+# ----------------------------------------------------------------------------
+sessions:
+  backend: redis
+  ttl_hours: 24
+  max_messages_per_session: 50
+
+# ----------------------------------------------------------------------------
+# 功能开关（运维级）
+# ----------------------------------------------------------------------------
+features:
+  insights_enabled: true                  # Layer 6
+  advisor_enabled: false                  # Layer 7（Phase 6+）
+  custom_python_enabled: false            # Phase 3+
+
+# ----------------------------------------------------------------------------
+# Bootstrap seed（仅首次启动生效）
+# ----------------------------------------------------------------------------
+# 数据库为空时按此 seed 创建初始 model 和 demo app
+# 已存在数据时此段被忽略
+bootstrap:
+  enabled: true
+  seed:
+    models:
+      - name: qwen3-8b-local
+        protocol: openai_compat
+        base_url: http://ollama:11434/v1
+        model_id: qwen3:8b
+        api_key: not-needed
+        temperature: 0.1
+        max_tokens: 4096
+    apps:
+      - name: demo-app
+        description: 演示应用（首次启动自动创建）
+        model: qwen3-8b-local
+        system_prompt: |
+          你是一个演示助手。当前演示环境无业务工具集，回答用户基本问题即可。
+
+# ----------------------------------------------------------------------------
+# 开发选项（生产保持 false）
+# ----------------------------------------------------------------------------
+dev:
+  reload: false
+  debug: ${CHUANYI_DEBUG:-false}
+  prompt_logging: false                   # 详细记录每次发给 LLM 的 prompt（敏感）

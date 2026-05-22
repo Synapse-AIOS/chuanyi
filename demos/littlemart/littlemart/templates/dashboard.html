@@ -1,0 +1,65 @@
+{% extends "_layout.html" %}
+{% block title %}LittleMart · 仪表盘{% endblock %}
+{% block heading %}仪表盘{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-label">商品数</div>
+    <div class="kpi-value">{{ n_products }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">客户数</div>
+    <div class="kpi-value">{{ n_customers }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">订单数</div>
+    <div class="kpi-value">{{ n_orders }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">今日销售额</div>
+    <div class="kpi-value">{{ today_rev | yuan }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">低库存预警</div>
+    <div class="kpi-value" style="color: {% if low_stock > 0 %}#dc2626{% else %}#059669{% endif %};">{{ low_stock }}</div>
+    <div class="kpi-trend">库存 &lt; 10 的商品数</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin: 0 0 12px 0;">最近订单</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>订单号</th>
+        <th>客户</th>
+        <th>金额</th>
+        <th>状态</th>
+        <th>时间</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for o in recent_orders %}
+      <tr>
+        <td><a href="/console/orders{% if ai_mode %}?ai=1{% endif %}">{{ o.order_no }}</a></td>
+        <td>{{ o.customer_name or "—" }}</td>
+        <td>{{ o.total_cents | yuan }}</td>
+        <td><span class="tag tag-{{ o.status }}">{{ o.status }}</span></td>
+        <td>{{ o.created_at | dt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if not ai_mode %}
+<div class="card" style="background: #fef3c7; border-left: 4px solid #f59e0b;">
+  <strong>💡 试试 AI 助手版</strong>
+  <p style="margin: 6px 0 0; font-size: 13px;">
+    用自然语言操作业务：「列出 VIP 客户」「订单 ID=3 退款」「今天卖了多少？」
+    <a href="/console?ai=1" style="margin-left: 8px;">立即体验 →</a>
+  </p>
+</div>
+{% endif %}
+{% endblock %}

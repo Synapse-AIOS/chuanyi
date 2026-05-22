@@ -1,0 +1,23 @@
+// ChuanYi Console - 全局样式
+//
+// Naive UI 主题变量在 App.vue 中通过 themeOverrides 配置。
+// 这里只放跨组件的全局样式重置 / 工具类。
+
+@use "./variables.scss";
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-feature-settings: "tnum";
+}
+
+.text-muted {
+  color: var(--cy-text-muted, #6b7280);
+}
+
+.text-mono {
+  font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+}

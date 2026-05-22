@@ -1,0 +1,67 @@
+# Docker 构建忽略
+
+# 版本控制
+.git/
+.gitignore
+.gitattributes
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage.xml
+.tox/
+
+# 虚拟环境
+.venv/
+venv/
+.env
+.env.local
+.env.*
+
+# Node
+node_modules/
+chuanyi-console/dist/
+chuanyi-chat-ui/packages/*/dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 测试 / 文档（不需要进镜像）
+tests/
+docs/v1/
+docs/v2/
+# docs/v3/ docs/v4/ 可选：开发镜像保留方便排查
+
+# 自定义脚本目录（运行时挂载，不打镜像）
+/var/lib/chuanyi/
+
+# 日志
+*.log
+logs/
+
+# 本地数据
+*.db
+*.sqlite
+
+# 模型权重
+*.gguf
+*.bin
+*.safetensors
+ollama-data/
+
+# 临时
+tmp/
+temp/
+*.tmp

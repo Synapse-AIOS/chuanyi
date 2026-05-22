@@ -1,0 +1,64 @@
+# /etc/systemd/system/chuanyi-backend.service
+#
+# ChuanYi 后端 systemd 服务（Linux 生产部署用）。
+#
+# 推荐：bash scripts/linux-install.sh 安装末尾会问是否注册 systemd，
+# 选是即自动 cp + enable + start，无需手动。
+#
+# 手动安装：
+#   sudo cp deploy/systemd/chuanyi-backend.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable chuanyi-backend
+#   sudo systemctl start chuanyi-backend
+#
+# 假定 ChuanYi 安装在 /opt/chuanyi（即 scripts/linux-install.sh 跑过，
+# venv/py_venv_linux/ 已生成）。如装到别处，改 WorkingDirectory + ExecStart 路径即可。
+
+[Unit]
+Description=ChuanYi Backend - Semantic Routing Middleware
+Documentation=https://github.com/Synapse-AIOS/chuanyi
+After=network.target postgresql.service redis.service
+Wants=postgresql.service redis.service
+
+[Service]
+Type=simple
+User=chuanyi
+Group=chuanyi
+WorkingDirectory=/opt/chuanyi
+EnvironmentFile=/opt/chuanyi/.env
+Environment="CHUANYI_CONFIG_PATH=/opt/chuanyi/chuanyi.yaml"
+Environment="PYTHONUNBUFFERED=1"
+Environment="PATH=/opt/chuanyi/venv/py_venv_linux/bin:/usr/local/bin:/usr/bin:/bin"
+
+# 启动前先跑迁移
+ExecStartPre=/opt/chuanyi/venv/py_venv_linux/bin/alembic upgrade head
+
+# 用 venv 里的 uvicorn 起 4 workers
+ExecStart=/opt/chuanyi/venv/py_venv_linux/bin/uvicorn chuanyi.main:app \
+    --host 0.0.0.0 \
+    --port 8000 \
+    --workers 4 \
+    --no-access-log
+
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# 日志：systemd-journal 收（journalctl -u chuanyi-backend）
+StandardOutput=journal
+StandardError=journal
+
+# ── 安全加固 ──
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/log/chuanyi /var/lib/chuanyi /opt/chuanyi/data
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

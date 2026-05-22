@@ -1,0 +1,23 @@
+{
+  "name": "chuanyi-chat-ui",
+  "version": "0.4.4",
+  "private": true,
+  "description": "ChuanYi Chat UI SDK monorepo（白标，给开发者嵌入业务系统）",
+  "scripts": {
+    "build": "pnpm -r --filter='./packages/*' build",
+    "dev": "pnpm -r --filter='./packages/*' --parallel dev",
+    "lint": "pnpm -r --filter='./packages/*' lint",
+    "test": "pnpm -r --filter='./packages/*' test",
+    "clean": "pnpm -r exec rm -rf dist node_modules"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "tsup": "^8.3.5",
+    "vitest": "^2.1.8",
+    "@types/node": "^22.10.2"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

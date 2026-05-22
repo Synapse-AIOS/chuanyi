@@ -1,0 +1,41 @@
+{
+  "name": "@chuanyi/chat-ui-vue",
+  "version": "0.1.0",
+  "description": "ChuanYi Chat UI SDK - Vue 3 组件",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "echo 'TODO Sprint 1.2 配置 vite build for vue lib'",
+    "dev": "echo 'TODO Sprint 1.2'",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "echarts": { "optional": true }
+  },
+  "dependencies": {
+    "@chuanyi/chat-ui-core": "workspace:*"
+  },
+  "optionalDependencies": {
+    "echarts": "^5.5.1"
+  },
+  "devDependencies": {
+    "vue": "^3.5.13",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

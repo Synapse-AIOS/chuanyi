@@ -1,0 +1,93 @@
+# ─────────────────────────────────────────────────────────
+# OS / 编辑器
+# ─────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ─────────────────────────────────────────────────────────
+# Secret / 本地配置
+# ─────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# Bootstrap 自动生成的 dev API key 明文（敏感）
+data/.dev_key
+
+# ─────────────────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# 虚拟环境
+.venv/
+venv/py_venv_*/
+venv-*/
+env/
+
+# 测试 / lint 缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+.cache/
+
+# 打包产物
+*.egg-info/
+*.egg
+build/
+dist/
+*.whl
+
+# ─────────────────────────────────────────────────────────
+# Node / 前端
+# ─────────────────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 前端构建产物
+chuanyi-console/dist/
+chuanyi-chat-ui/dist/
+chuanyi-chat-ui/lib/
+
+# ─────────────────────────────────────────────────────────
+# 运行时生成数据
+# ─────────────────────────────────────────────────────────
+# LittleMart demo SQLite（首次启动自动 seed 2k 数据）
+demos/littlemart/data.db
+demos/littlemart/*.db
+
+# 应用日志
+*.log
+logs/
+
+# 备份 / 临时
+*.bak
+*.tmp
+*.orig
+.bak/
+
+# ─────────────────────────────────────────────────────────
+# 工具产物
+# ─────────────────────────────────────────────────────────
+# Docker volume 不会进 repo，但 compose override 有可能被改
+docker-compose.override.yaml
+docker-compose.override.yml

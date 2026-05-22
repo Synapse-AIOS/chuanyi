@@ -1,0 +1,59 @@
+{% extends "_layout.html" %}
+{% block title %}LittleMart · 数据报表{% endblock %}
+{% block heading %}数据报表{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h3 style="margin: 0 0 12px 0;">近 14 天日销售（元）</h3>
+  <div style="display: flex; align-items: flex-end; height: 180px; gap: 4px; padding: 12px; border-radius: 6px; background: #fafbfc;">
+    {% set max_val = (daily_revenue | map(attribute='value') | max) or 1 %}
+    {% for d in daily_revenue %}
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+      <div style="font-size: 10px; color: #888; height: 18px; white-space: nowrap;">
+        {% if d.value > 0 %}{{ "%.0f"|format(d.value) }}{% endif %}
+      </div>
+      <div style="
+        width: 90%; min-width: 4px;
+        height: {{ (d.value / max_val * 140) | round | int }}px;
+        background: linear-gradient(to top, #2563eb, #93c5fd);
+        border-radius: 2px 2px 0 0;
+      " title="{{ d.date }} ¥{{ '%.2f'|format(d.value) }}"></div>
+      <div style="font-size: 10px; color: #999;">{{ d.date[5:] }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+  <div class="card">
+    <h3 style="margin: 0 0 12px 0;">销量 Top 10 商品</h3>
+    <table>
+      <thead><tr><th>#</th><th>商品</th><th style="text-align:right;">销量</th></tr></thead>
+      <tbody>
+        {% for p in top_products %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ p.name }}</td>
+          <td style="text-align:right;">{{ p.qty }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3 style="margin: 0 0 12px 0;">客户分层</h3>
+    <table>
+      <thead><tr><th>等级</th><th style="text-align:right;">人数</th></tr></thead>
+      <tbody>
+        {% for r in tier_dist %}
+        <tr>
+          <td><span class="tag tag-{{ r.tier }}">{{ r.tier }}</span></td>
+          <td style="text-align:right;">{{ r.n }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

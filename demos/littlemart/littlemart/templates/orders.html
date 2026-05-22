@@ -1,0 +1,59 @@
+{% extends "_layout.html" %}
+{% block title %}LittleMart · 订单管理{% endblock %}
+{% block heading %}订单管理{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form class="filter-bar" method="get">
+    <select name="status">
+      <option value="">所有状态</option>
+      <option value="pending" {% if status == 'pending' %}selected{% endif %}>待支付</option>
+      <option value="paid" {% if status == 'paid' %}selected{% endif %}>已支付</option>
+      <option value="shipped" {% if status == 'shipped' %}selected{% endif %}>已发货</option>
+      <option value="delivered" {% if status == 'delivered' %}selected{% endif %}>已送达</option>
+      <option value="refunded" {% if status == 'refunded' %}selected{% endif %}>已退款</option>
+      <option value="cancelled" {% if status == 'cancelled' %}selected{% endif %}>已取消</option>
+    </select>
+    <button type="submit">查询</button>
+    <span style="margin-left: auto; color: #888; font-size: 12px;">共 {{ total }} 单</span>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>订单号</th>
+        <th>客户</th>
+        <th>金额</th>
+        <th>状态</th>
+        <th>下单时间</th>
+        <th>支付时间</th>
+        <th>发货时间</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for o in orders %}
+      <tr>
+        <td><code style="font-size: 11px;">{{ o.order_no }}</code></td>
+        <td>{{ o.customer_name or "—" }}</td>
+        <td>{{ o.total_cents | yuan }}</td>
+        <td><span class="tag tag-{{ o.status }}">{{ o.status }}</span></td>
+        <td>{{ o.created_at | dt }}</td>
+        <td>{{ o.paid_at | dt }}</td>
+        <td>{{ o.shipped_at | dt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if max_page > 1 %}
+  <div class="pagination">
+    {% set base = "/console/orders" %}
+    {% set q_suffix = "&ai=1" if ai_mode else "" %}
+    {% set qs = "?" + (("status=" + status + "&") if status else "") %}
+    {% if page > 1 %}<a href="{{ base }}{{ qs }}page={{ page - 1 }}{{ q_suffix }}">‹</a>{% endif %}
+    <span style="padding: 4px 8px;">第 {{ page }} / {{ max_page }} 页</span>
+    {% if page < max_page %}<a href="{{ base }}{{ qs }}page={{ page + 1 }}{{ q_suffix }}">›</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

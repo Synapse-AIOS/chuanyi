@@ -1,0 +1,16 @@
+// 设计 token（CSS 变量）
+// 与 Naive UI themeOverrides 在 App.vue 中保持一致
+
+:root {
+  --cy-primary: #2563eb;
+  --cy-primary-hover: #1d4ed8;
+  --cy-primary-pressed: #1e40af;
+  --cy-success: #16a34a;
+  --cy-warning: #f59e0b;
+  --cy-error: #dc2626;
+  --cy-text: #1f2937;
+  --cy-text-muted: #6b7280;
+  --cy-border: #e5e7eb;
+  --cy-bg: #ffffff;
+  --cy-bg-secondary: #f9fafb;
+}

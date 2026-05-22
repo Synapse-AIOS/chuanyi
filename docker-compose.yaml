@@ -1,0 +1,134 @@
+# 传译 ChuanYi - 默认部署配置
+#
+# 用法：
+#   1. cp .env.example .env  并填入密码
+#   2. docker-compose up -d
+#   3. 访问 http://localhost:8001（管理控制台）
+#   4. 访问 http://localhost:8000（Chat API）
+#
+# 详见 docs/getting-started.md（Phase 1.2 落地）
+
+services:
+  # ========================================================================
+  # ChuanYi 主服务（FastAPI + 前端 dist 同进程）
+  # ========================================================================
+  chuanyi:
+    image: chuanyi/chuanyi:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: chuanyi
+    ports:
+      - "${CHUANYI_PORT:-8000}:8000"      # Chat API
+      - "${CONSOLE_PORT:-8001}:8001"      # 管理控制台
+    volumes:
+      - ./chuanyi.yaml:/etc/chuanyi/chuanyi.yaml:ro
+      - chuanyi-scripts:/var/lib/chuanyi/scripts
+    environment:
+      CHUANYI_CONFIG_PATH: /etc/chuanyi/chuanyi.yaml
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD required}
+      # 模型 API key（按需填入）
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ========================================================================
+  # PostgreSQL（业务配置 + 会话 + 审计 + 反馈）
+  # ========================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: chuanyi-postgres
+    environment:
+      POSTGRES_USER: chuanyi
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
+      POSTGRES_DB: chuanyi
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chuanyi -d chuanyi"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================================================
+  # Redis（会话缓存 + 限流）
+  # ========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: chuanyi-redis
+    volumes:
+      - redis-data:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ========================================================================
+  # Ollama（默认模型推理引擎，可选 GPU）
+  # ========================================================================
+  # 如不需要本地推理（只用云端模型），可注释掉 ollama 服务
+  ollama:
+    image: ollama/ollama:latest
+    container_name: chuanyi-ollama
+    volumes:
+      - ollama-data:/root/.ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    restart: unless-stopped
+    # GPU 支持（如有 NVIDIA GPU 取消注释）
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+# ============================================================================
+# 持久化卷
+# ============================================================================
+volumes:
+  pg-data:
+    name: chuanyi-pg-data
+  redis-data:
+    name: chuanyi-redis-data
+  ollama-data:
+    name: chuanyi-ollama-data
+  chuanyi-scripts:
+    name: chuanyi-scripts
+
+# ============================================================================
+# 网络
+# ============================================================================
+networks:
+  default:
+    name: chuanyi-net
